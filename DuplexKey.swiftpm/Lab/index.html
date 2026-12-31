@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
+<title>DuplexKey Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#e8ebe9;color:#142d44;font:16px system-ui;display:flex;flex-direction:column;min-height:100dvh}
+header,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+header,main,footer{padding:14px 3vw}b{letter-spacing:-.06em;font-size:24px}small,footer{font:12px ui-monospace,monospace}
+button,select{background:white;border:0;border-radius:8px;color:inherit;font:inherit;padding:8px;touch-action:manipulation}
+main{flex:1;border-block:1px solid #bcc6c5}output{display:block;font-size:clamp(24px,4vw,48px);white-space:pre-wrap;overflow-wrap:anywhere;height:22dvh;overflow:auto}
+output:after{content:'│';color:#00866b}#pending{color:#00866b}
+label{display:flex;align-items:center;gap:6px;font-size:13px}input{width:18vw;max-width:160px}
+#pads{display:flex;justify-content:space-between;padding:0 1.5vw 10px;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.pad{width:min(49%,var(--width,310px));display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+.pad button{font-size:clamp(20px,3vw,30px);height:clamp(42px,10dvh,80px);padding:0;touch-action:none;box-shadow:0 2px #c0c9c9}
+.pad button:nth-child(n+13){background:#cfdadf;font-size:18px}
+.pad button.active{background:#114ca1;color:white}
+.pad[hidden]{display:none}#pads.single{justify-content:flex-end}.single .pad{width:min(100%,var(--width,310px))}
+@media(max-height:540px){header,main,footer{padding:4px 2vw}output{height:12dvh;font-size:22px}.pad button{height:11dvh;min-height:32px}small{display:none}}
+</style>
+<header><b>DuplexKey <small>LAB / 01</small></b><nav>
+<select id="mode" aria-label="配列"><option>両手</option><option>右手</option><option>左手</option></select>
+<button id="reset">リセット</button></nav></header>
+<main><small>かな入力　 /　 緑は未確定</small><output><span id="text"></span><span id="pending"></span></output></main>
+<footer><span id="stats"></span><label>幅<input id="width" type="range" min="190" max="460" value="310"></label>
+<label>フリック距離<input id="radius" type="range" min="6" max="36" value="16"></label></footer>
+<div id="pads"><section class="pad"></section><section class="pad"></section></div>
+<script src="engine.js"></script><script src="lab.js"></script>
+</html>
