@@ -49,6 +49,8 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         if vibration && hasFullAccess { feedback.impactOccurred(intensity: 0.65) }
     }
     private var candidates: [String] = []
+    private var dictionaryResults: [Candidate] = []
+    private var followUps: [String] = []
     private var selection: Int?
     private var search: Task<Void, Never>?
     private lazy var converter = KanaKanjiConverter()
@@ -164,10 +166,11 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     @objc private func swipeToolbar(_ sender: UISwipeGestureRecognizer) {
         if sender.direction == .down { restoreReading() }
-        else if sender.direction == .up { commit() }
+        else if sender.direction == .up { commit(predict: true) }
         else if reading.isEmpty {
             lastConversion = nil
-            updateToolbar()
+            followUps = []
+            showCandidates()
             textDocumentProxy.adjustTextPosition(byCharacterOffset: sender.direction == .left ? -1 : 1)
         } else {
             cycleCandidate(sender.direction == .left ? 1 : -1)
@@ -304,7 +307,8 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         commit()
         lastConversion = nil
         recent = RecentChoices()
-        updateToolbar()
+        followUps = []
+        showCandidates()
         super.viewWillDisappear(animated)
     }
 
@@ -344,10 +348,12 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         marked = ""
         selection = nil
         candidates = []
+        dictionaryResults = []
+        followUps = []
         showCandidates()
     }
 
-    private func commit(_ replacement: String? = nil) {
+    private func commit(_ replacement: String? = nil, predict: Bool = false) {
         guard !reading.isEmpty else { return }
         if let replacement { mark(prefix + replacement + current.suffix) }
         else if search != nil && selection == nil { search?.cancel(); convert() }
@@ -355,6 +361,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         if replacement != nil || selection != nil {
             recent.remember(ReadingHints.normalize(reading), output)
         }
+        let source = predict && current.suffix.isEmpty ? dictionaryResults.first { $0.text == output } : nil
         var saved = current
         saved.display = output
         textDocumentProxy.unmarkText()
@@ -365,6 +372,16 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
                 after: textDocumentProxy.documentContextAfterInput, inserted: saved.visible, clause: saved)
         }
         clearState()
+        if let source {
+            var seen = Set<String>()
+            let next = converter.requestPostCompositionPredictionCandidates(leftSideCandidate: source, options: options)
+            for item in next {
+                guard case .additional = item.type, !item.text.isEmpty, seen.insert(item.text).inserted else { continue }
+                followUps.append(item.text)
+                if followUps.count == 6 { break }
+            }
+            showCandidates()
+        }
     }
 
     private func showCandidates() {
@@ -375,7 +392,9 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         }
         strip.arrangedSubviews.forEach { $0.removeFromSuperview() }
         bar.contentOffset = .zero
-        for (index, text) in candidates.enumerated() {
+        let isNext = reading.isEmpty
+        let items = isNext ? followUps : candidates
+        for (index, text) in items.enumerated() {
             var config = UIButton.Configuration.plain()
             config.title = text + current.suffix
             config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
@@ -387,7 +406,15 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
             config.contentInsets = .init(top: 0, leading: 12, bottom: 0, trailing: 12)
             let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
                 self?.tick()
-                self?.commit(text)
+                guard let self else { return }
+                if isNext {
+                    guard self.reading.isEmpty, self.followUps.contains(text) else { return }
+                    self.lastConversion = nil
+                    self.clearState()
+                    self.textDocumentProxy.insertText(text)
+                } else {
+                    self.commit(text, predict: true)
+                }
             })
             button.titleLabel?.numberOfLines = 1
             button.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -405,6 +432,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         input.insertAtCursorPosition(reading, inputStyle: .direct)
         let result = converter.requestCandidates(input, options: options)
         search = nil
+        dictionaryResults = Array(result.mainResults.prefix(12))
         let key = ReadingHints.normalize(reading)
         let hints = recent.ranked(key) + (shortcuts[key] ?? []) + ReadingHints.suggestions(key)
         current.display = ReadingHints.preferred(key) ?? LiveClause.exact(reading, results: result.mainResults.prefix(12).map {
@@ -424,6 +452,8 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         search?.cancel()
         search = nil
         selection = nil
+        dictionaryResults = []
+        followUps = []
         current.revise(to: value)
         if value.isEmpty {
             if let last = previous.popLast() {
@@ -457,6 +487,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     }
 
     private func handle(_ token: String) {
+        if !followUps.isEmpty { followUps = []; showCandidates() }
         if lastConversion != nil { lastConversion = nil; updateToolbar() }
         if choosingLayout { showCandidates() }
         if let mode = KanaGrid.modes.firstIndex(of: token) {
@@ -476,7 +507,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         } else if !reading.isEmpty && token == " " {
             cycleCandidate(1)
         } else if !reading.isEmpty && token == "\n" {
-            commit()
+            commit(predict: true)
         } else if !reading.isEmpty && LiveClause.punctuation(token) {
             current.suffix += token
             mark(prefix + current.visible)
