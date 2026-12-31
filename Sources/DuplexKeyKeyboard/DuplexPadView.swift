@@ -18,6 +18,7 @@ final class DuplexPadView: UIView {
     var flickRadius: Double = DuplexKeyEngine.defaultFlickRadius
 
     var onLayoutRequest: (() -> Void)?
+    var kanaOnly = false { didSet { if kanaOnly != oldValue { setNeedsLayout() } } }
     var mode = 2 { didSet { refresh() } }
     var uppercase = false { didSet { refresh() } }
     var composing = false { didSet { refresh() } }
@@ -103,12 +104,15 @@ final class DuplexPadView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let w = bounds.width / 5
+        let columns = kanaOnly ? 3 : 5
+        let w = bounds.width / CGFloat(columns)
         let h = bounds.height / 4
         guard w > 0, h > 0 else { return }
         for (i, label) in keyLabels.enumerated() {
-            let slot = KanaGrid.slots[i]
-            label.frame = CGRect(x: CGFloat(slot % 5) * w, y: CGFloat(slot / 5) * h,
+            label.isHidden = kanaOnly && i >= 12
+            if label.isHidden { continue }
+            let slot = kanaOnly ? i : KanaGrid.slots[i]
+            label.frame = CGRect(x: CGFloat(slot % columns) * w, y: CGFloat(slot / columns) * h,
                                  width: w, height: i == 14 ? 2 * h : h)
                 .insetBy(dx: w < 52 ? 1.5 : 3, dy: h < 45 ? 2 : 3.5)
             let small = i >= 13 || (mode == 2 && (i == 9 || i == 11)) || mode == 1
@@ -198,8 +202,9 @@ final class DuplexPadView: UIView {
 
     private func keyIndex(at point: CGPoint) -> Int? {
         guard bounds.contains(point) else { return nil }
-        let slot = Int(point.y * 4 / bounds.height) * 5 + Int(point.x * 5 / bounds.width)
-        return slot == 19 ? 14 : KanaGrid.slots.firstIndex(of: slot)
+        let columns = kanaOnly ? 3 : 5
+        let slot = Int(point.y * 4 / bounds.height) * columns + Int(point.x * CGFloat(columns) / bounds.width)
+        return KanaGrid.key(at: slot, kanaOnly: kanaOnly)
     }
 
     private func applyActiveAppearance(at index: Int, displayText: String) {

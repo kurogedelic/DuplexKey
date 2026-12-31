@@ -165,4 +165,41 @@ final class DuplexKeyEngineTests: XCTestCase {
         part.revise(to: "きょう")
         XCTAssertEqual(part.visible, "きょう")
     }
+
+    func testLocalReadingHints() {
+        for input in ["よんじゅうご", "よんじゅーご", "ヨンジューゴ", "ﾖﾝｼﾞｭｰｺﾞ"] {
+            XCTAssertEqual(ReadingHints.preferred(ReadingHints.normalize(input)), "45")
+        }
+        XCTAssertEqual(ReadingHints.number("にせんろっぴゃくきゅうじゅうに"), 2692)
+        XCTAssertNil(ReadingHints.number("よんじゅうごにん"))
+        XCTAssertNil(ReadingHints.number("じゅうじゅう"))
+        XCTAssertNil(ReadingHints.preferred("に"))
+        XCTAssertEqual(ReadingHints.suggestions("に"), ["2"])
+        XCTAssertEqual(ReadingHints.preferred("りょうて"), "両手")
+        for input in ["あるデュいーの", "アルデュイーノ", "あるでゅいの"] {
+            XCTAssertEqual(ReadingHints.preferred(ReadingHints.normalize(input)), "Arduino")
+        }
+        XCTAssertNil(ReadingHints.preferred("あるでゅ"))
+        XCTAssertEqual(ReadingHints.suggestions("あるでゅ"), ["Arduino"])
+    }
+
+    func testDualPadsHaveOnlyTwelveKanaSlots() {
+        for i in 0..<12 { XCTAssertEqual(KanaGrid.key(at: i, kanaOnly: true), i) }
+        XCTAssertNil(KanaGrid.key(at: 12, kanaOnly: true))
+        XCTAssertEqual(KanaGrid.key(at: 19, kanaOnly: false), 14)
+    }
+
+    func testRecentChoicesRankExactBeforePrefix() {
+        var memory = RecentChoices()
+        memory.remember("きょう", "京")
+        memory.remember("きょう", "今日")
+        memory.remember("きょうと", "京都")
+        XCTAssertEqual(memory.ranked("きょう"), ["今日", "京", "京都"])
+        XCTAssertTrue(memory.ranked("き").isEmpty)
+    }
+
+    func testLongVowelsAreNotExpanded() {
+        XCTAssertEqual(ReadingHints.normalize("あるデュいーの"), "あるでゅいーの")
+        XCTAssertEqual(ReadingHints.normalize("アルデュイーノ"), "あるでゅいーの")
+    }
 }

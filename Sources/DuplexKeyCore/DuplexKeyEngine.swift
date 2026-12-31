@@ -204,6 +204,10 @@ public final class DuplexStream {
 
 /// Five columns. The return key occupies the last two cells on the right.
 enum KanaGrid {
+    static func key(at slot: Int, kanaOnly: Bool) -> Int? {
+        if kanaOnly { return (0..<12).contains(slot) ? slot : nil }
+        return slot == 19 ? 14 : slots.firstIndex(of: slot)
+    }
     static let slots = [1, 2, 3, 6, 7, 8, 11, 12, 13, 16, 17, 18, 4, 9, 14, 0, 5, 10, 15]
     static let modes = ["☆123", "ABC", "あいう", "☺︎"]
     static let letters = ["@/_:~","abc","def","ghi","jkl","mno","pqrs","tuv","wxyz","⇧","'\"-",".,?!"]
@@ -251,5 +255,91 @@ struct LiveClause {
     mutating func deleteLast() {
         if !suffix.isEmpty { suffix.removeLast() }
         else if !kana.isEmpty { kana.removeLast(); display = kana }
+    }
+}
+
+/// Deterministic local conversions. Keep ambiguous matches in the strip only.
+enum ReadingHints {
+    static func normalize(_ input: String) -> String {
+        let kana = input.precomposedStringWithCompatibilityMapping
+        // Translate only kana letters. ICU can expand ー to a vowel.
+        var result = ""
+        for scalar in kana.unicodeScalars {
+            if (0x30A1...0x30F6).contains(scalar.value), let hira = Unicode.Scalar(scalar.value - 0x60) {
+                result.unicodeScalars.append(hira)
+            } else {
+                result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
+    }
+
+    private static let words = [
+        "あるでゅいーの": "Arduino", "あるでゅいの": "Arduino",
+        "あるでぃーの": "Arduino", "あるどぅいーの": "Arduino",
+        "あるでゆいーの": "Arduino", "あるでゅーいの": "Arduino",
+        "りょうて": "両手", "りょうての": "両手の", "りょうてのとき": "両手の時"
+    ]
+
+    static func preferred(_ key: String) -> String? {
+        if let word = words[key] { return word }
+        guard let n = number(key), n >= 10 else { return nil }
+        return String(n)
+    }
+
+    static func suggestions(_ key: String) -> [String] {
+        if let word = words[key] { return [word] }
+        if let n = number(key) { return [String(n)] }
+        if key.hasPrefix("あるで") && words.keys.contains(where: { $0.hasPrefix(key) }) {
+            return ["Arduino"]
+        }
+        return []
+    }
+
+    // Parse descending units, including sound changes like さんびゃく and はっせん.
+    private static let groups: [[(String, Int)]] = [
+        [("きゅうせん",9000),("はっせん",8000),("ななせん",7000),("ろくせん",6000),
+         ("ごせん",5000),("よんせん",4000),("さんぜん",3000),("にせん",2000),
+         ("いっせん",1000),("せん",1000)],
+        [("きゅうひゃく",900),("はっぴゃく",800),("ななひゃく",700),("ろっぴゃく",600),
+         ("ごひゃく",500),("よんひゃく",400),("さんびゃく",300),("にひゃく",200),("ひゃく",100)],
+        [("きゅうじゅう",90),("はちじゅう",80),("ななじゅう",70),("しちじゅう",70),
+         ("ろくじゅう",60),("ごじゅう",50),("よんじゅう",40),("さんじゅう",30),
+         ("にじゅう",20),("じゅう",10)],
+        [("きゅう",9),("く",9),("はち",8),("なな",7),("しち",7),("ろく",6),
+         ("ご",5),("よん",4),("し",4),("さん",3),("に",2),("いち",1)]
+    ]
+
+    static func number(_ key: String) -> Int? {
+        if key == "ぜろ" || key == "れい" { return 0 }
+        var rest = key.replacingOccurrences(of: "じゅー", with: "じゅう")
+            .replacingOccurrences(of: "きゅー", with: "きゅう")[...]
+        var total = 0
+        for group in groups {
+            if let (sound, value) = group.first(where: { rest.hasPrefix($0.0) }) {
+                total += value
+                rest = rest.dropFirst(sound.count)
+            }
+        }
+        return rest.isEmpty && total > 0 ? total : nil
+    }
+}
+
+/// Bounded, in-memory ranking of explicit choices. Never auto-insert a completion.
+struct RecentChoices {
+    private var list: [(key: String, text: String)] = []
+
+    mutating func remember(_ key: String, _ text: String) {
+        guard (2...24).contains(key.count), !text.isEmpty, text.count <= 32 else { return }
+        list.removeAll { $0.key == key && $0.text == text }
+        list.insert((key, text), at: 0)
+        if list.count > 64 { list.removeLast() }
+    }
+
+    func ranked(_ key: String) -> [String] {
+        guard key.count >= 2 else { return [] }
+        let exact = list.filter { $0.key == key }.prefix(3)
+        let completions = list.filter { $0.key != key && $0.key.hasPrefix(key) }.prefix(2)
+        return exact.map { $0.text } + completions.map { $0.text }
     }
 }
