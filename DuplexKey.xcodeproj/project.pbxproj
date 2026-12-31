@@ -1,0 +1,541 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		110000000000000000000001 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000001 /* AppDelegate.swift */; };
+		110000000000000000000002 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000002 /* SceneDelegate.swift */; };
+		110000000000000000000003 /* MainViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000003 /* MainViewController.swift */; };
+		110000000000000000000004 /* DuplexKeyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000004 /* DuplexKeyEngine.swift */; };
+		110000000000000000000005 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000005 /* Assets.xcassets */; };
+		110000000000000000000006 /* DuplexKeyKeyboard.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 130000000000000000000002 /* DuplexKeyKeyboard.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		110000000000000000000007 /* DuplexKeyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000004 /* DuplexKeyEngine.swift */; };
+		110000000000000000000008 /* DuplexPadView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000007 /* DuplexPadView.swift */; };
+		110000000000000000000009 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000008 /* KeyboardViewController.swift */; };
+		11000000000000000000000A /* DuplexKeyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000004 /* DuplexKeyEngine.swift */; };
+		11000000000000000000000B /* DuplexKeyEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12000000000000000000000A /* DuplexKeyEngineTests.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		140000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 190000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 180000000000000000000002;
+			remoteInfo = DuplexKeyKeyboard;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		150000000000000000000001 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				110000000000000000000006 /* DuplexKeyKeyboard.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		120000000000000000000001 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		120000000000000000000002 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
+		120000000000000000000003 /* MainViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainViewController.swift; sourceTree = "<group>"; };
+		120000000000000000000004 /* DuplexKeyEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplexKeyEngine.swift; sourceTree = "<group>"; };
+		120000000000000000000005 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		120000000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		120000000000000000000007 /* DuplexPadView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplexPadView.swift; sourceTree = "<group>"; };
+		120000000000000000000008 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
+		120000000000000000000009 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		12000000000000000000000A /* DuplexKeyEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplexKeyEngineTests.swift; sourceTree = "<group>"; };
+		130000000000000000000001 /* DuplexKey.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DuplexKey.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		130000000000000000000002 /* DuplexKeyKeyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DuplexKeyKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		130000000000000000000003 /* DuplexKeyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DuplexKeyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		160000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		160000000000000000000002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		160000000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		170000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				170000000000000000000002 /* Sources */,
+				170000000000000000000006 /* Tests */,
+				170000000000000000000008 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		170000000000000000000002 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				170000000000000000000003 /* DuplexKeyCore */,
+				170000000000000000000004 /* DuplexKeyApp */,
+				170000000000000000000005 /* DuplexKeyKeyboard */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		170000000000000000000003 /* DuplexKeyCore */ = {
+			isa = PBXGroup;
+			children = (
+				120000000000000000000004 /* DuplexKeyEngine.swift */,
+			);
+			path = DuplexKeyCore;
+			sourceTree = "<group>";
+		};
+		170000000000000000000004 /* DuplexKeyApp */ = {
+			isa = PBXGroup;
+			children = (
+				120000000000000000000001 /* AppDelegate.swift */,
+				120000000000000000000002 /* SceneDelegate.swift */,
+				120000000000000000000003 /* MainViewController.swift */,
+				120000000000000000000005 /* Assets.xcassets */,
+				120000000000000000000006 /* Info.plist */,
+			);
+			path = DuplexKeyApp;
+			sourceTree = "<group>";
+		};
+		170000000000000000000005 /* DuplexKeyKeyboard */ = {
+			isa = PBXGroup;
+			children = (
+				120000000000000000000007 /* DuplexPadView.swift */,
+				120000000000000000000008 /* KeyboardViewController.swift */,
+				120000000000000000000009 /* Info.plist */,
+			);
+			path = DuplexKeyKeyboard;
+			sourceTree = "<group>";
+		};
+		170000000000000000000006 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				170000000000000000000007 /* DuplexKeyTests */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		170000000000000000000007 /* DuplexKeyTests */ = {
+			isa = PBXGroup;
+			children = (
+				12000000000000000000000A /* DuplexKeyEngineTests.swift */,
+			);
+			path = DuplexKeyTests;
+			sourceTree = "<group>";
+		};
+		170000000000000000000008 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				130000000000000000000001 /* DuplexKey.app */,
+				130000000000000000000002 /* DuplexKeyKeyboard.appex */,
+				130000000000000000000003 /* DuplexKeyTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		180000000000000000000001 /* DuplexKey */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1D0000000000000000000002 /* Build configuration list for PBXNativeTarget "DuplexKey" */;
+			buildPhases = (
+				1B0000000000000000000001 /* Sources */,
+				160000000000000000000001 /* Frameworks */,
+				1A0000000000000000000001 /* Resources */,
+				150000000000000000000001 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1C0000000000000000000001 /* PBXTargetDependency */,
+			);
+			name = DuplexKey;
+			productName = DuplexKey;
+			productReference = 130000000000000000000001 /* DuplexKey.app */;
+			productType = "com.apple.product-type.application";
+		};
+		180000000000000000000002 /* DuplexKeyKeyboard */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1D0000000000000000000003 /* Build configuration list for PBXNativeTarget "DuplexKeyKeyboard" */;
+			buildPhases = (
+				1B0000000000000000000002 /* Sources */,
+				160000000000000000000002 /* Frameworks */,
+				1A0000000000000000000002 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DuplexKeyKeyboard;
+			productName = DuplexKeyKeyboard;
+			productReference = 130000000000000000000002 /* DuplexKeyKeyboard.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		180000000000000000000003 /* DuplexKeyTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1D0000000000000000000004 /* Build configuration list for PBXNativeTarget "DuplexKeyTests" */;
+			buildPhases = (
+				1B0000000000000000000003 /* Sources */,
+				160000000000000000000003 /* Frameworks */,
+				1A0000000000000000000003 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DuplexKeyTests;
+			productName = DuplexKeyTests;
+			productReference = 130000000000000000000003 /* DuplexKeyTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		190000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1620;
+				LastUpgradeCheck = 1620;
+				TargetAttributes = {
+					180000000000000000000001 = {
+						CreatedOnToolsVersion = 16.2;
+						DevelopmentTeam = FNQA8QB4P2;
+						ProvisioningStyle = Manual;
+					};
+					180000000000000000000002 = {
+						CreatedOnToolsVersion = 16.2;
+						DevelopmentTeam = FNQA8QB4P2;
+						ProvisioningStyle = Manual;
+					};
+					180000000000000000000003 = {
+						CreatedOnToolsVersion = 16.2;
+						DevelopmentTeam = FNQA8QB4P2;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 1D0000000000000000000001 /* Build configuration list for PBXProject "DuplexKey" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = ja;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				ja,
+				en,
+				Base,
+			);
+			mainGroup = 170000000000000000000001;
+			productRefGroup = 170000000000000000000008 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				180000000000000000000001 /* DuplexKey */,
+				180000000000000000000002 /* DuplexKeyKeyboard */,
+				180000000000000000000003 /* DuplexKeyTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1A0000000000000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				110000000000000000000005 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A0000000000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1A0000000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		1B0000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				110000000000000000000001 /* AppDelegate.swift in Sources */,
+				110000000000000000000002 /* SceneDelegate.swift in Sources */,
+				110000000000000000000003 /* MainViewController.swift in Sources */,
+				110000000000000000000004 /* DuplexKeyEngine.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1B0000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				110000000000000000000007 /* DuplexKeyEngine.swift in Sources */,
+				110000000000000000000008 /* DuplexPadView.swift in Sources */,
+				110000000000000000000009 /* KeyboardViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1B0000000000000000000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				11000000000000000000000A /* DuplexKeyEngine.swift in Sources */,
+				11000000000000000000000B /* DuplexKeyEngineTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		1C0000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 180000000000000000000002 /* DuplexKeyKeyboard */;
+			targetProxy = 140000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1E0000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = FNQA8QB4P2;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1E0000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = FNQA8QB4P2;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		1E0000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = FNQA8QB4P2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/DuplexKeyApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.kurogedelic.DuplexKey;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1E0000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = FNQA8QB4P2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/DuplexKeyApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.kurogedelic.DuplexKey;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = DuplexKey_AppStore;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		1E0000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = FNQA8QB4P2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/DuplexKeyKeyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.kurogedelic.DuplexKey.keyboard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1E0000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = FNQA8QB4P2;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Sources/DuplexKeyKeyboard/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.kurogedelic.DuplexKey.keyboard;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = DuplexKey_Keyboard_AppStore;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		1E0000000000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = FNQA8QB4P2;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.kurogedelic.DuplexKeyTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1E0000000000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = FNQA8QB4P2;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.kurogedelic.DuplexKeyTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1D0000000000000000000001 /* Build configuration list for PBXProject "DuplexKey" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1E0000000000000000000001 /* Debug */,
+				1E0000000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1D0000000000000000000002 /* Build configuration list for PBXNativeTarget "DuplexKey" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1E0000000000000000000003 /* Debug */,
+				1E0000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1D0000000000000000000003 /* Build configuration list for PBXNativeTarget "DuplexKeyKeyboard" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1E0000000000000000000005 /* Debug */,
+				1E0000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		1D0000000000000000000004 /* Build configuration list for PBXNativeTarget "DuplexKeyTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1E0000000000000000000007 /* Debug */,
+				1E0000000000000000000008 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 190000000000000000000001 /* Project object */;
+}
