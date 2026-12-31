@@ -9,7 +9,7 @@ permissions:
 jobs:
   distribute:
     name: Archive & Upload to TestFlight
-    runs-on: macos-15
+    runs-on: macos-26
     if: github.ref == 'refs/heads/main'
     environment: testflight
 
@@ -17,21 +17,37 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select Xcode (iOS 18 SDK)
+      - name: Select Xcode 26 (iOS 26 SDK)
         run: |
           set -euo pipefail
-          XCODE_APP=""
-          for candidate in /Applications/Xcode_16*.app /Applications/Xcode.app; do
-            if [ -d "$candidate" ]; then
-              XCODE_APP="$candidate"
-            fi
-          done
-          if [ -z "$XCODE_APP" ]; then
-            echo "No Xcode installation found" >&2
-            exit 1
-          fi
+          XCODE_APP=$(python3 - <<'PY'
+          import glob, os, plistlib, re, sys
+          candidates = []
+          for path in glob.glob("/Applications/Xcode_26*.app"):
+              if not re.fullmatch(r"Xcode_26(?:\.\d+)*\.app", os.path.basename(path)):
+                  continue  # Exclude beta and release-candidate builds.
+              try:
+                  with open(os.path.join(path, "Contents", "version.plist"), "rb") as f:
+                      version = plistlib.load(f)["CFBundleShortVersionString"]
+              except (OSError, KeyError):
+                  continue
+              if not re.fullmatch(r"26(?:\.\d+)*", version):
+                  continue
+              parts = tuple(int(p) for p in version.split("."))
+              parts += (0,) * (3 - len(parts))
+              candidates.append((parts, path))
+          if not candidates:
+              sys.exit("No stable Xcode 26 installation found")
+          # Prefer the shortest alias when several paths contain the same version.
+          candidates.sort(key=lambda c: (tuple(-n for n in c[0]), len(c[1]), c[1]))
+          print(candidates[0][1])
+          PY
+          )
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          echo "DEVELOPER_DIR=$XCODE_APP/Contents/Developer" >> "$GITHUB_ENV"
+          echo "Selected Xcode: $XCODE_APP"
           xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
 
       - name: Install Signing Certificate and Provisioning Profiles
         env:
@@ -75,6 +91,11 @@ jobs:
             local uuid
             uuid="$(security cms -D -i "$tmp_file" | plutil -extract UUID raw -)"
             local dest="$PROFILES_DIR/$uuid.mobileprovision"
+            local xcode_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+            mkdir -p "$xcode_dir"
+            echo "$dest" >> "$RUNNER_TEMP/installed-profiles.txt"
+            echo "$xcode_dir/$uuid.mobileprovision" >> "$RUNNER_TEMP/installed-profiles.txt"
+            cp "$tmp_file" "$xcode_dir/$uuid.mobileprovision"
             cp "$tmp_file" "$dest"
             rm -f "$tmp_file"
             echo "$dest"
@@ -189,6 +210,12 @@ jobs:
           fi
           rm -f "$RUNNER_TEMP/distribution.p12"
           rm -f "$RUNNER_TEMP/app.mobileprovision" "$RUNNER_TEMP/keyboard.mobileprovision"
+          if [ -f "$RUNNER_TEMP/installed-profiles.txt" ]; then
+            while IFS= read -r profile; do
+              rm -f "$profile"
+            done < "$RUNNER_TEMP/installed-profiles.txt"
+            rm -f "$RUNNER_TEMP/installed-profiles.txt"
+          fi
           if [ -n "${APP_PROFILE_PATH:-}" ]; then
             rm -f "$APP_PROFILE_PATH"
           fi

@@ -24,7 +24,7 @@ iPhone・iPadを両手で持ち、左右の親指で交互にかなを打つた�
 
 ## CI / TestFlight
 
-- **CI** (`.github/workflows/ci.yml`): PRおよび`main`へのpush時にGitHub-hosted macOS Runnerで署名不要のiOS Simulatorビルドとユニットテスト、LabのJSテストを実行します（配布用Secretsは参照しません）。
+- **CI** (`.github/workflows/ci.yml`): PRおよび`main`へのpush時にGitHub-hosted macOS 26 Runner（Xcode 26）で署名不要のiOS Simulatorビルドとユニットテスト、LabのJSテストを実行します（配布用Secretsは参照しません）。
 - **TestFlight配信** (`.github/workflows/testflight.yml`): `main`ブランチ限定・`workflow_dispatch`手動実行、`environment: testflight`。一時キーチェーン＋Apple Distribution手動署名（Profile名: `DuplexKey_AppStore` / `DuplexKey_Keyboard_AppStore`）、`github.run_number`によるビルド番号自動更新、Archive / IPA Export、App Store Connect APIキーでのアップロードと終了時クリーンアップを行います。
 
 ## Lab 01 を試す（Swift Playgrounds参照実装）
