@@ -2,6 +2,10 @@
 import UIKit
 import KanaKanjiConverterModuleWithDefaultDictionary
 
+private final class ClickInputView: UIInputView, UIInputViewAudioFeedback {
+    var enableInputClicksWhenVisible: Bool { true }
+}
+
 final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate {
     private let stream = DuplexStream()
     private let left = DuplexPadView()
@@ -12,7 +16,23 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     private let strip = UIStackView()
     private var layout = UIDevice.current.userInterfaceIdiom == .pad ? 1 : 0
     private var height: NSLayoutConstraint?
-    private var reading = ""
+    private var previous: [LiveClause] = []
+    private var current = LiveClause()
+    private var reading: String { current.kana }
+    private var prefix: String { previous.map { $0.visible }.joined() }
+    private let layoutButton = UIButton(type: .system)
+    private let feedback = UIImpactFeedbackGenerator(style: .light)
+    private var clicks = true
+    private var vibration = true
+
+    override func loadView() {
+        view = ClickInputView(frame: .zero, inputViewStyle: .keyboard)
+    }
+
+    private func tick() {
+        if clicks { UIDevice.current.playInputClick() }
+        if vibration && hasFullAccess { feedback.impactOccurred(intensity: 0.65) }
+    }
     private var candidates: [String] = []
     private var selection: Int?
     private var search: Task<Void, Never>?
@@ -44,6 +64,14 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         globe.tintColor = .label
         view.addSubview(globe)
+        layoutButton.setImage(UIImage(systemName: "keyboard"), for: .normal)
+        layoutButton.tintColor = .secondaryLabel
+        layoutButton.accessibilityLabel = "配列・両手・音と振動"
+        layoutButton.addAction(UIAction { [weak self] _ in
+            guard let self else { return }
+            if self.choosingLayout { self.convertOrRefresh() } else { self.showLayouts() }
+        }, for: .touchUpInside)
+        view.addSubview(layoutButton)
         view.addSubview(bar)
         bar.showsHorizontalScrollIndicator = false
         bar.addSubview(strip)
@@ -60,7 +88,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     private var preferredHeight: CGFloat {
         if UIDevice.current.userInterfaceIdiom == .pad { return 320 }
-        return (traitCollection.verticalSizeClass == .compact ? 204 : 271) + (needsInputModeSwitchKey ? 44 : 0)
+        return (traitCollection.verticalSizeClass == .compact ? 208 : 278) + (needsInputModeSwitchKey ? 44 : 0)
     }
 
     private func showLayouts() {
@@ -80,10 +108,36 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
             })
             strip.addArrangedSubview(button)
         }
+        for sound in [true, false] {
+            let button = UIButton(type: .system)
+            let enabled = sound ? clicks : vibration && hasFullAccess
+            button.tintColor = enabled ? .systemBlue : .secondaryLabel
+            button.setImage(UIImage(systemName: sound ? "speaker.wave.2" : "iphone.radiowaves.left.and.right"), for: .normal)
+            button.accessibilityLabel = sound ? "打鍵音" : "振動"
+            button.widthAnchor.constraint(equalToConstant: 44).isActive = true
+            button.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                if sound { self.clicks.toggle() }
+                else if self.hasFullAccess { self.vibration.toggle() }
+                else {
+                    let hint = UILabel()
+                    hint.text = "振動には設定でフルアクセスを許可"
+                    hint.textColor = .secondaryLabel
+                    hint.font = .systemFont(ofSize: 15)
+                    self.strip.arrangedSubviews.forEach { $0.removeFromSuperview() }
+                    self.strip.addArrangedSubview(hint)
+                    self.bar.contentOffset = .zero
+                    return
+                }
+                self.showLayouts()
+                self.tick()
+            }, for: .touchUpInside)
+            strip.addArrangedSubview(button)
+        }
     }
 
     private func convertOrRefresh() {
-        if selection == nil { convert() } else { showCandidates() }
+        if selection == nil && !reading.isEmpty { convert() } else { showCandidates() }
     }
 
     override func viewDidLayoutSubviews() {
@@ -94,9 +148,11 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         guard w > 0 else { return }
         globe.isHidden = !needsInputModeSwitchKey
         let footer: CGFloat = globe.isHidden ? 0 : 44
-        let h: CGFloat = frame.height - footer < 220 ? 36 : 51.5
+        let top: CGFloat = frame.height - footer < 220 ? 4 : 7
+        let h: CGFloat = (frame.height - footer < 220 ? 36 : 51.5) + top
         globe.frame = CGRect(x: frame.minX + 16, y: frame.maxY - footer, width: 52, height: footer)
-        bar.frame = CGRect(x: frame.minX + 5, y: frame.minY, width: max(0, w - 10), height: h)
+        bar.frame = CGRect(x: frame.minX + 5, y: frame.minY + top, width: max(0, w - 52), height: h - top)
+        layoutButton.frame = CGRect(x: frame.maxX - 46, y: frame.minY + top, width: 44, height: h - top)
         let inset = w * 14 / 1206
         let area = CGRect(x: frame.minX + inset, y: frame.minY + h, width: w - 2 * inset,
                           height: max(0, frame.height - h - footer - 3.5))
@@ -145,7 +201,9 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     private func clearState() {
         search?.cancel()
-        reading = ""
+        search = nil
+        previous.removeAll()
+        current = LiveClause()
         marked = ""
         selection = nil
         candidates = []
@@ -154,7 +212,8 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     private func commit(_ replacement: String? = nil) {
         guard !reading.isEmpty else { return }
-        if let replacement { mark(replacement) }
+        if let replacement { mark(prefix + replacement + current.suffix) }
+        else if search != nil && selection == nil { search?.cancel(); convert() }
         textDocumentProxy.unmarkText()
         clearState()
     }
@@ -168,10 +227,16 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         bar.contentOffset = .zero
         for (index, text) in candidates.enumerated() {
             var config = UIButton.Configuration.plain()
-            config.title = text
+            config.title = text + current.suffix
+            config.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
+                var result = attributes
+                result.font = .systemFont(ofSize: 21)
+                return result
+            }
             config.baseForegroundColor = selection == index ? .systemBlue : .label
             config.contentInsets = .init(top: 0, leading: 12, bottom: 0, trailing: 12)
             let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+                self?.tick()
                 self?.commit(text)
             })
             button.titleLabel?.numberOfLines = 1
@@ -189,6 +254,12 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         var input = ComposingText()
         input.insertAtCursorPosition(reading, inputStyle: .direct)
         let result = converter.requestCandidates(input, options: options)
+        search = nil
+        current.display = LiveClause.exact(reading, results: result.mainResults.prefix(12).map {
+            (text: $0.text, ruby: $0.data.map { $0.ruby }.joined())
+        })
+        let live = prefix + current.visible
+        if live != marked { mark(live) }
         let katakana = reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? reading
         var seen = Set<String>()
         candidates = (result.mainResults.prefix(12).map { $0.text } + [reading, katakana])
@@ -198,24 +269,33 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     private func revise(_ value: String) {
         search?.cancel()
-        reading = value
+        search = nil
         selection = nil
-        mark(value)
+        current.revise(to: value)
         if value.isEmpty {
-            textDocumentProxy.unmarkText()
-            clearState()
-            return
+            if let last = previous.popLast() {
+                current = last
+            } else {
+                mark("")
+                textDocumentProxy.unmarkText()
+                clearState()
+                return
+            }
         }
-        candidates = [value]
+        mark(prefix + current.visible)
+        candidates = [reading]
         showCandidates()
         search = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 45_000_000)
+            try? await Task.sleep(nanoseconds: 65_000_000)
             guard !Task.isCancelled else { return }
             self?.convert()
         }
     }
 
-    func padView(_ padView: DuplexPadView, didBegin stroke: DuplexStroke) { stream.begin(stroke) }
+    func padView(_ padView: DuplexPadView, didBegin stroke: DuplexStroke) {
+        tick()
+        stream.begin(stroke)
+    }
     func padView(_ padView: DuplexPadView, didUpdate stroke: DuplexStroke) {}
     func padView(_ padView: DuplexPadView, didFinish stroke: DuplexStroke, cancel: Bool) {
         let tokens = stream.finish(stroke, cancel: cancel)
@@ -232,7 +312,11 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
             let shifted = !right.uppercase
             for pad in [left, right] { pad.uppercase = shifted }
         } else if token == "⌫" {
-            if selection != nil { revise(reading) }
+            if !current.suffix.isEmpty {
+                current.deleteLast()
+                mark(prefix + current.visible)
+                showCandidates()
+            } else if selection != nil { revise(reading) }
             else if reading.isEmpty { textDocumentProxy.deleteBackward() }
             else { revise(String(reading.dropLast())) }
         } else if !reading.isEmpty && token == " " {
@@ -240,15 +324,26 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
             if selection == nil { convert() }
             let next = ((selection ?? -1) + 1) % candidates.count
             selection = next
-            mark(candidates[next])
+            current.display = candidates[next]
+            mark(prefix + current.visible)
             showCandidates()
         } else if !reading.isEmpty && token == "\n" {
             commit()
+        } else if !reading.isEmpty && LiveClause.punctuation(token) {
+            current.suffix += token
+            mark(prefix + current.visible)
+            showCandidates()
         } else if token == "゛" {
             if !reading.isEmpty { revise(DuplexKeyEngine.apply(reading, token: token)) }
             else { textDocumentProxy.insertText("^_^") }
         } else if token.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0.value == 0x30FC }) {
-            if selection != nil || reading.count >= 64 { commit() }
+            if prefix.count + reading.count + current.suffix.count >= 64 {
+                commit()
+            } else if !current.suffix.isEmpty {
+                if search != nil && selection == nil { search?.cancel(); convert() }
+                previous.append(current)
+                current = LiveClause()
+            } else if selection != nil { commit() }
             revise(reading + token)
         } else {
             commit()

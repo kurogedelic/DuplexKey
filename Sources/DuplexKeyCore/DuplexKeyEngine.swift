@@ -219,3 +219,37 @@ enum KanaGrid {
         return String(values[dir < values.count ? dir : 0])
     }
 }
+
+/// Each clause keeps its original kana even when the host displays kanji.
+/// A punctuation run stays attached to its clause until explicit confirmation.
+struct LiveClause {
+    var kana = ""
+    var display = ""
+    var suffix = ""
+    var visible: String { display + suffix }
+
+    static func punctuation(_ token: String) -> Bool {
+        token.count == 1 && "、。？！…!?，．「」".contains(token)
+    }
+
+    static func exact(_ kana: String, results: [(text: String, ruby: String)]) -> String {
+        guard kana.count >= 2 else { return kana }
+        let target = kana.applyingTransform(.hiraganaToKatakana, reverse: false) ?? kana
+        return results.first { !$0.text.isEmpty && $0.ruby == target }?.text ?? kana
+    }
+
+    /// Keep the converted prefix visible during the debounce interval.
+    mutating func revise(to value: String) {
+        if !kana.isEmpty && value.count > kana.count && value.hasPrefix(kana) {
+            display += String(value.dropFirst(kana.count))
+        } else {
+            display = value
+        }
+        kana = value
+    }
+
+    mutating func deleteLast() {
+        if !suffix.isEmpty { suffix.removeLast() }
+        else if !kana.isEmpty { kana.removeLast(); display = kana }
+    }
+}
