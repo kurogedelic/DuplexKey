@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: GPL-3.0-only
+import XCTest
+
+final class DuplexKeyEngineTests: XCTestCase {
+    func testFlickDirectionsForKaRow() {
+        let points: [(Double, Double)] = [
+            (1, 1),
+            (-16, 0),
+            (0, -20),
+            (25, 0),
+            (0, 30)
+        ]
+        let result = points.map { DuplexKeyEngine.flick(rowIndex: 1, dx: $0.0, dy: $0.1, radius: 16) }.joined()
+        XCTAssertEqual(result, "かきくけこ")
+    }
+
+    func testFlickWaRowAndModifierRow() {
+        XCTAssertEqual(DuplexKeyEngine.flick(rowIndex: 10, dx: 0, dy: 0, radius: 16), "わ")
+        XCTAssertEqual(DuplexKeyEngine.flick(rowIndex: 10, dx: -20, dy: 0, radius: 16), "を")
+        XCTAssertEqual(DuplexKeyEngine.flick(rowIndex: 10, dx: 0, dy: -20, radius: 16), "ん")
+        XCTAssertEqual(DuplexKeyEngine.flick(rowIndex: 10, dx: 20, dy: 0, radius: 16), "ー")
+        XCTAssertEqual(DuplexKeyEngine.flick(rowIndex: 10, dx: 0, dy: 20, radius: 16), "〜")
+
+        // Single-character modifier row always returns "゛" regardless of flick direction
+        XCTAssertEqual(DuplexKeyEngine.flick(rowIndex: 9, dx: -30, dy: 0, radius: 16), "゛")
+        XCTAssertEqual(DuplexKeyEngine.flick(rowIndex: 9, dx: 0, dy: 30, radius: 16), "゛")
+    }
+
+    func testApplyModifierAndDelete() {
+        XCTAssertEqual(DuplexKeyEngine.apply("き", token: "゛"), "ぎ")
+        XCTAssertEqual(DuplexKeyEngine.apply("ば", token: "゛"), "ぱ")
+        XCTAssertEqual(DuplexKeyEngine.apply("ぱ", token: "゛"), "は")
+        XCTAssertEqual(DuplexKeyEngine.apply("きよ", token: "゛"), "きょ")
+        XCTAssertEqual(DuplexKeyEngine.apply("つ", token: "゛"), "っ")
+        XCTAssertEqual(DuplexKeyEngine.apply("っ", token: "゛"), "づ")
+        XCTAssertEqual(DuplexKeyEngine.apply("づ", token: "゛"), "つ")
+        XCTAssertEqual(DuplexKeyEngine.apply("う", token: "゛"), "ぅ")
+        XCTAssertEqual(DuplexKeyEngine.apply("ぅ", token: "゛"), "ゔ")
+        XCTAssertEqual(DuplexKeyEngine.apply("ゔ", token: "゛"), "う")
+        XCTAssertEqual(DuplexKeyEngine.apply("な", token: "゛"), "な")
+        XCTAssertEqual(DuplexKeyEngine.apply("", token: "゛"), "")
+        XCTAssertEqual(DuplexKeyEngine.apply("", token: "⌫"), "")
+        XCTAssertEqual(DuplexKeyEngine.apply("あいう", token: "⌫"), "あい")
+    }
+
+    func testAll24ReleaseAndCancelPermutations() {
+        let orders = ["012", "021", "102", "120", "201", "210"]
+        let expected = ["がく", "く", "かく", "が"]
+
+        for order in orders {
+            for cancel in -1..<3 {
+                let stream = DuplexStream()
+                let strokes = ["か", "゛", "く"].map { DuplexStroke(token: $0) }
+                strokes.forEach { stream.begin($0) }
+                XCTAssertEqual(stream.preview(), "がく")
+
+                for ch in order {
+                    let index = Int(String(ch))!
+                    stream.finish(strokes[index], cancel: index == cancel)
+                }
+
+                XCTAssertEqual(stream.value, expected[cancel + 1], "order=\(order) cancel=\(cancel)")
+                XCTAssertTrue(stream.pending.isEmpty)
+            }
+        }
+    }
+
+    func testOverlappingTwoThumbSequenceAndCancellation() {
+        // Mirrors the pointer replay scenario in test.cjs:
+        // Left touches "か", slides left to "き", right taps "゛", left releases -> "ぎ".
+        let stream = DuplexStream()
+
+        let left1 = DuplexStroke(token: "か")
+        stream.begin(left1)
+        left1.token = DuplexKeyEngine.flick(rowIndex: 1, dx: -30, dy: 0, radius: 16)
+        XCTAssertEqual(left1.token, "き")
+
+        let right1 = DuplexStroke(token: "゛")
+        stream.begin(right1)
+        let earlyCommit = stream.finish(right1, cancel: false)
+        XCTAssertTrue(earlyCommit.isEmpty)
+        XCTAssertEqual(stream.preview(), "ぎ")
+        XCTAssertEqual(stream.pendingPreview(contextBeforeInput: ""), "ぎ")
+
+        let finalCommit = stream.finish(left1, cancel: false)
+        XCTAssertEqual(finalCommit, ["き", "゛"])
+        XCTAssertEqual(stream.value, "ぎ")
+
+        // Second sequence: left cancels after right tapped "゛" -> "ぎ" cycles back to "き"
+        let left2 = DuplexStroke(token: "き")
+        stream.begin(left2)
+        let right2 = DuplexStroke(token: "゛")
+        stream.begin(right2)
+        stream.finish(right2, cancel: false)
+        let secondCommit = stream.finish(left2, cancel: true)
+        XCTAssertEqual(secondCommit, ["゛"])
+        XCTAssertEqual(stream.value, "き")
+    }
+
+    func testComputeEditForTextDocumentProxy() {
+        // Batch of overlapping strokes committing together
+        XCTAssertEqual(
+            DuplexKeyEngine.computeEdit(contextBeforeInput: "", tokens: ["き", "゛"]),
+            DuplexTextEdit(deleteBackwardCount: 0, insertText: "ぎ")
+        )
+        // Modifier on already-committed character in host text field
+        XCTAssertEqual(
+            DuplexKeyEngine.computeEdit(contextBeforeInput: "あき", tokens: ["゛"]),
+            DuplexTextEdit(deleteBackwardCount: 1, insertText: "ぎ")
+        )
+        // Delete when host context is empty (e.g., start of line after newline)
+        XCTAssertEqual(
+            DuplexKeyEngine.computeEdit(contextBeforeInput: "", tokens: ["⌫"]),
+            DuplexTextEdit(deleteBackwardCount: 1, insertText: "")
+        )
+        // Delete past known context and then insert
+        XCTAssertEqual(
+            DuplexKeyEngine.computeEdit(contextBeforeInput: "か", tokens: ["⌫", "⌫", "か"]),
+            DuplexTextEdit(deleteBackwardCount: 2, insertText: "か")
+        )
+        // Insert then immediately delete within same batch -> net no-op
+        XCTAssertEqual(
+            DuplexKeyEngine.computeEdit(contextBeforeInput: "あ", tokens: ["い", "⌫"]),
+            DuplexTextEdit(deleteBackwardCount: 0, insertText: "")
+        )
+    }
+}

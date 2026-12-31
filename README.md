@@ -1,35 +1,50 @@
 # DuplexKey
 
-iPadを両手で持ち、左右の親指で交互にかなを打つための実験アプリ。先に触れた指を後から離しても、入力順を保ちます。
+iPhone・iPadを両手で持ち、左右の親指で交互にかなを打つためのキーボードアプリと実験用Labです。先に触れた指を後から離しても、触れた順に入力を確定します。
 
-## Lab 01 を試す
+## iOSアプリとカスタムキーボード拡張
 
-[ソースをZIPで取得](https://github.com/kurogedelic/DuplexKey/archive/refs/heads/main.zip)して展開し、iPadのSwift PlaygroundsまたはMacのXcodeで `DuplexKey.swiftpm` を開いて実行します。iOS 16以降を対象にした未実機検証のパッケージです。PCでは `DuplexKey.swiftpm/Lab/index.html` をブラウザで直接開けます。両手操作にはマルチタッチ画面が必要です。
+`DuplexKey.xcodeproj`（Shared Scheme: `DuplexKey`）にネイティブSwift / UIKit実装を含みます。
+
+- **対応OS / デバイス**: iOS 18.0以降、iPhone / iPad対応
+- **Bundle ID**:
+  - 本体アプリ: `com.kurogedelic.DuplexKey`
+  - キーボード拡張: `com.kurogedelic.DuplexKey.keyboard`
+- **ローカル動作**: `RequestsOpenAccess = false`。通信や入力履歴の永続保存はありません。
+- **構成**:
+  - `Sources/DuplexKeyCore/`: フリック判定・濁音/半濁音/小文字サイクル・接触順確定ストリーム・`UITextDocumentProxy`向け差分適用ロジック
+  - `Sources/DuplexKeyApp/`: キーボード有効化ガイドと試し打ち欄を備えたホストアプリ
+  - `Sources/DuplexKeyKeyboard/`: 両手・右手・左手切替と未確定プレビューを備えたCustom Keyboard Extension
+  - `Tests/DuplexKeyTests/`: 入力エンジンのXCTestユニットテスト
+
+### キーボードの有効化
+
+1. 「設定」＞「一般」＞「キーボード」＞「キーボード」＞「新しいキーボードを追加…」から「DuplexKey」を追加します（フルアクセス不要）。
+2. 入力時に地球儀キー（🌐）から「DuplexKey」に切り替えます。
+
+## CI / TestFlight
+
+- **CI** (`.github/workflows/ci.yml`): PRおよび`main`へのpush時にGitHub-hosted macOS Runnerで署名不要のiOS Simulatorビルドとユニットテスト、LabのJSテストを実行します（配布用Secretsは参照しません）。
+- **TestFlight配信** (`.github/workflows/testflight.yml`): `main`ブランチ限定・`workflow_dispatch`手動実行、`environment: testflight`。一時キーチェーン＋Apple Distribution手動署名（Profile名: `DuplexKey_AppStore` / `DuplexKey_Keyboard_AppStore`）、`github.run_number`によるビルド番号自動更新、Archive / IPA Export、App Store Connect APIキーでのアップロードと終了時クリーンアップを行います。
+
+## Lab 01 を試す（Swift Playgrounds参照実装）
+
+[ソースをZIPで取得](https://github.com/kurogedelic/DuplexKey/archive/refs/heads/main.zip)して展開し、iPadのSwift PlaygroundsまたはMacのXcodeで `DuplexKey.swiftpm` を開いて実行できます。PCでは `DuplexKey.swiftpm/Lab/index.html` をブラウザで直接開けます。両手操作にはマルチタッチ画面が必要です。
 
 1. 左で「か」を押して左に滑らせ、そのまま指を止めます。
 2. 右で「゛」をタップします。緑の「ぎ」が見えたら左を離してください。
 3. 「ぎ」が確定します。先に離れた右手の操作は左手の直後に適用されます。
 
-左右とも、タップ・左・上・右・下の順にあいうえお段。「゛」は直前のかなの濁音・半濁音・小文字を切り替えます。「わ」の上は「ん」、右は「ー」。幅は各面の希望幅で、画面に収まる範囲に制限します。
+左右とも、タップ・左・上・右・下の順にあいうえお段。「゛」は直前のかなの濁音・半濁音・小文字を切り替えます。「わ」の上は「ん」、右は「ー」。
 
 ## 比較方法
 
 「きょうはいいてんきですね」を片手と両手で各5回。毎回リセットし、順番は交互にします。正しく打ち終えた時点の秒数、削除数、指の移動量を比べます。重なりは反対の指が触れている間に始めた完了操作の数。移動量は接触中の軌跡のみをCSSピクセルで集計します。時間は最初の接触から最後の操作までの概算です。
 
-## 実装範囲
-
-SwiftUIとWKWebViewに同梱したHTMLとJavaScriptで動作します。通信、外部依存、入力履歴の永続保存はありません。入力内容はメモリ上だけにあり、リセットで消えます。システムキーボード拡張や漢字変換はまだ含みません。
-
-次の実験では通常の両手入力を基準に、連続スワイプ、同時押しによる拗音、個人別の方向補正を一つずつ比較します。将来の変換はローカル辞書を先に表示し、小型モデルの再評価は非同期に行う方針です。原文は常に選択可能にし、学習は停止・消去できるようにします。
-
-## Bundle ID
-
-- 本体（Lab） `kurogedelic.DuplexKey`
-- キーボード拡張（実装予定） `kurogedelic.DuplexKey.Keyboard`
-
 ## Test
 
-Node.js 18以上でリポジトリ直下から `node test.cjs` を実行します。入力順、キャンセル、かな修飾、模擬ポインターを検証します。WebKitの実際のタッチ配送は実機確認が必要です。
+- ネイティブエンジンのテスト: XcodeまたはCIで `DuplexKey` スキームのユニットテスト（`DuplexKeyTests`）を実行します。
+- Lab（JS）のテスト: Node.js 18以上でリポジトリ直下から `node test.cjs` を実行します。
 
 ## License
 
