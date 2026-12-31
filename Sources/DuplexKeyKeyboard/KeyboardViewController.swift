@@ -21,7 +21,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         requireJapanesePrediction: true, requireEnglishPrediction: false,
         keyboardLanguage: .ja_JP, learningType: .nothing,
         memoryDirectoryURL: .documentsDirectory, sharedContainerURL: .documentsDirectory,
-        metadata: .init(versionString: "DuplexKey")
+        metadata: .init(appVersionString: "DuplexKey")
     )
 
     override func viewDidLoad() {
