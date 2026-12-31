@@ -18,6 +18,8 @@
 		110000000000000000000009 /* KeyboardViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000008 /* KeyboardViewController.swift */; };
 		11000000000000000000000A /* DuplexKeyEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 120000000000000000000004 /* DuplexKeyEngine.swift */; };
 		11000000000000000000000B /* DuplexKeyEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12000000000000000000000A /* DuplexKeyEngineTests.swift */; };
+		AA0000000000000000000001 = {isa = PBXBuildFile; productRef = AA0000000000000000000002; };
+		AA0000000000000000000004 = {isa = PBXBuildFile; fileRef = AA0000000000000000000005; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -58,6 +60,7 @@
 		130000000000000000000001 /* DuplexKey.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DuplexKey.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		130000000000000000000002 /* DuplexKeyKeyboard.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DuplexKeyKeyboard.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		130000000000000000000003 /* DuplexKeyTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DuplexKeyTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA0000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = text; path = ThirdPartyNotices.txt; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -72,6 +75,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AA0000000000000000000001,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -88,6 +92,7 @@
 		170000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
+				AA0000000000000000000005,
 				170000000000000000000002 /* Sources */,
 				170000000000000000000006 /* Tests */,
 				170000000000000000000008 /* Products */,
@@ -195,6 +200,7 @@
 			dependencies = (
 			);
 			name = DuplexKeyKeyboard;
+			packageProductDependencies = (AA0000000000000000000002,);
 			productName = DuplexKeyKeyboard;
 			productReference = 130000000000000000000002 /* DuplexKeyKeyboard.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -217,6 +223,17 @@
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
+
+		AA0000000000000000000002 = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000003;
+			productName = KanaKanjiConverterModuleWithDefaultDictionary;
+		};
+		AA0000000000000000000003 = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/azooKey/AzooKeyKanaKanjiConverter.git";
+			requirement = { kind = exactVersion; version = 0.8.3; };
+		};
 
 /* Begin PBXProject section */
 		190000000000000000000001 /* Project object */ = {
@@ -254,6 +271,7 @@
 			);
 			mainGroup = 170000000000000000000001;
 			productRefGroup = 170000000000000000000008 /* Products */;
+			packageReferences = (AA0000000000000000000003,);
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
@@ -270,6 +288,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				110000000000000000000005 /* Assets.xcassets in Resources */,
+				AA0000000000000000000004,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

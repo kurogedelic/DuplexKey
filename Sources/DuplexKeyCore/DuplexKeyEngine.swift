@@ -201,3 +201,21 @@ public final class DuplexStream {
         value = ""
     }
 }
+
+/// Five columns. The return key occupies the last two cells on the right.
+enum KanaGrid {
+    static let slots = [1, 2, 3, 6, 7, 8, 11, 12, 13, 16, 17, 18, 4, 9, 14, 0, 5, 10, 15]
+    static let modes = ["☆123", "ABC", "あいう", "☺︎"]
+    static let letters = ["@/_:~","abc","def","ghi","jkl","mno","pqrs","tuv","wxyz","⇧","'\"-",".,?!"]
+    static let digits = ["1☆♪→","2¥$€","3%#&","4○●◎","5+×÷","6<=>","7「」","8〒々","9()","*+−","0〜ー",".,?!"]
+    static let faces = ["😀😃😄😁😆","😂🤣🥲😅😇","☺️😊🥰😍😘","😎🤔🧐😶🙃","😌😔🥺😭😢","😮😳😱😨😡","👍👎👌🙏👏","❤️🧡💛💚💙","🎉✨🔥⭐️💡","😊😋😛😜🤪","👋🙌✌️💪🤝","🐱🐶🐰🐻🐼"]
+
+    static func token(index: Int, mode: Int, dx: Double = 0, dy: Double = 0, radius: Double = 16) -> String {
+        if index >= 15 { return modes[index - 15] }
+        if index >= 12 { return DuplexKeyEngine.initialToken(forKeyIndex: index) }
+        if mode == 2 { return DuplexKeyEngine.flick(rowIndex: index, dx: dx, dy: dy, radius: radius) }
+        let values = Array((mode == 1 ? letters : mode == 0 ? digits : faces)[index])
+        let dir = hypot(dx, dy) < radius ? 0 : abs(dx) > abs(dy) ? (dx < 0 ? 1 : 3) : (dy < 0 ? 2 : 4)
+        return String(values[dir < values.count ? dir : 0])
+    }
+}

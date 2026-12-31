@@ -124,4 +124,16 @@ final class DuplexKeyEngineTests: XCTestCase {
             DuplexTextEdit(deleteBackwardCount: 0, insertText: "")
         )
     }
+
+    func testKanaGrid() {
+        XCTAssertEqual(KanaGrid.slots + [19], [1,2,3,6,7,8,11,12,13,16,17,18,4,9,14,0,5,10,15,19])
+        XCTAssertEqual(Set(KanaGrid.slots).count, 19)
+        XCTAssertEqual(KanaGrid.token(index: 1, mode: 2, dx: -24), "き")
+        XCTAssertEqual(KanaGrid.token(index: 7, mode: 2, dy: 24), "よ")
+        XCTAssertEqual(KanaGrid.token(index: 9, mode: 2), "゛")
+        XCTAssertEqual(KanaGrid.token(index: 12, mode: 1), "⌫")
+        XCTAssertEqual(KanaGrid.token(index: 14, mode: 2), "\n")
+        XCTAssertEqual(KanaGrid.token(index: 1, mode: 1, dy: -24), "c")
+        XCTAssertEqual(KanaGrid.token(index: 10, mode: 0), "0")
+    }
 }

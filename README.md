@@ -14,13 +14,21 @@ iPhone・iPadを両手で持ち、左右の親指で交互にかなを打つた�
 - **構成**:
   - `Sources/DuplexKeyCore/`: フリック判定・濁音/半濁音/小文字サイクル・接触順確定ストリーム・`UITextDocumentProxy`向け差分適用ロジック
   - `Sources/DuplexKeyApp/`: キーボード有効化ガイドと試し打ち欄を備えたホストアプリ
-  - `Sources/DuplexKeyKeyboard/`: 両手・右手・左手切替と未確定プレビューを備えたCustom Keyboard Extension
+  - `Sources/DuplexKeyKeyboard/`: 標準・両手・右手・左手切替とかな漢字変換を備えたCustom Keyboard Extension
   - `Tests/DuplexKeyTests/`: 入力エンジンのXCTestユニットテスト
 
 ### キーボードの有効化
 
 1. 「設定」＞「一般」＞「キーボード」＞「キーボード」＞「新しいキーボードを追加…」から「DuplexKey」を追加します（フルアクセス不要）。
 2. 入力時に地球儀キー（🌐）から「DuplexKey」に切り替えます。
+
+### かな入力と変換
+
+iPhoneは標準の5列4段、iPadは両手表示で起動します。右上のキーボードボタンで配列を変更できます。左列で数字・英字・かな・絵文字に切り替えます。
+
+「きょう」と入力し、上段の候補を横にスクロールして「今日」をタップしてください。「変換」で候補を順送りし、「確定」で選択中の文字列を確定できます。候補選択中の削除で元の読みに戻ります。未選択での確定はひらがなのままです。
+
+拡張は [AzooKeyKanaKanjiConverter 0.8.3](https://github.com/azooKey/AzooKeyKanaKanjiConverter/tree/v0.8.3) の同梱辞書を使用します。初回ビルド時はSwiftPMによる取得が必要です。実行時はオフラインで動作し、学習は無効です。[ライセンス](ThirdPartyNotices.txt)
 
 ## CI / TestFlight
 
