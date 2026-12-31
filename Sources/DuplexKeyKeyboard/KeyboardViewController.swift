@@ -271,8 +271,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         search?.cancel()
         search = nil
         selection = nil
-        current.kana = value
-        current.display = value
+        current.revise(to: value)
         if value.isEmpty {
             if let last = previous.popLast() {
                 current = last

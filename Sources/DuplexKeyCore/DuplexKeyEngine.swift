@@ -238,6 +238,16 @@ struct LiveClause {
         return results.first { !$0.text.isEmpty && $0.ruby == target }?.text ?? kana
     }
 
+    /// Keep the converted prefix visible during the debounce interval.
+    mutating func revise(to value: String) {
+        if !kana.isEmpty && value.count > kana.count && value.hasPrefix(kana) {
+            display += String(value.dropFirst(kana.count))
+        } else {
+            display = value
+        }
+        kana = value
+    }
+
     mutating func deleteLast() {
         if !suffix.isEmpty { suffix.removeLast() }
         else if !kana.isEmpty { kana.removeLast(); display = kana }

@@ -157,4 +157,12 @@ final class DuplexKeyEngineTests: XCTestCase {
         XCTAssertEqual(LiveClause.exact("きょ", results: choices), "きょ")
         XCTAssertEqual(LiveClause.exact("こ", results: [("子", "コ")]), "こ")
     }
+
+    func testConvertedPrefixDoesNotFlashBackWhileTyping() {
+        var part = LiveClause(kana: "きょう", display: "今日")
+        part.revise(to: "きょうは")
+        XCTAssertEqual(part.visible, "今日は")
+        part.revise(to: "きょう")
+        XCTAssertEqual(part.visible, "きょう")
+    }
 }
