@@ -1,4 +1,4 @@
-AzooKeyKanaKanjiConverter v0.8.3
+AzooKeyKanaKanjiConverter v0.7.0
 https://github.com/azooKey/AzooKeyKanaKanjiConverter
 MIT License
 

@@ -232,7 +232,7 @@
 		AA0000000000000000000003 = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/azooKey/AzooKeyKanaKanjiConverter.git";
-			requirement = { kind = exactVersion; version = 0.8.3; };
+			requirement = { kind = exactVersion; version = 0.7.0; };
 		};
 
 /* Begin PBXProject section */

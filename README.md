@@ -28,7 +28,7 @@ iPhoneは標準の5列4段、iPadは両手表示で起動します。左列の�
 
 「きょう」と入力し、上段の候補を横にスクロールして「今日」をタップしてください。「変換」で候補を順送りし、「確定」で選択中の文字列を確定できます。候補選択中の削除で元の読みに戻ります。未選択での確定はひらがなのままです。
 
-拡張は [AzooKeyKanaKanjiConverter 0.8.3](https://github.com/azooKey/AzooKeyKanaKanjiConverter/tree/v0.8.3) の同梱辞書を使用します。初回ビルド時はSwiftPMによる取得が必要です。実行時はオフラインで動作し、学習は無効です。[ライセンス](ThirdPartyNotices.txt)
+拡張は [AzooKeyKanaKanjiConverter 0.7.0](https://github.com/azooKey/AzooKeyKanaKanjiConverter/tree/v0.7.0) の同梱辞書を使用します。初回ビルド時はSwiftPMによる取得が必要です。実行時はオフラインで動作し、学習は無効です。[ライセンス](ThirdPartyNotices.txt)
 
 ## CI / TestFlight
 
