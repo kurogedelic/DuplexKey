@@ -182,4 +182,24 @@ final class DuplexKeyEngineTests: XCTestCase {
         XCTAssertNil(ReadingHints.preferred("あるでゅ"))
         XCTAssertEqual(ReadingHints.suggestions("あるでゅ"), ["Arduino"])
     }
+
+    func testDualPadsHaveOnlyTwelveKanaSlots() {
+        for i in 0..<12 { XCTAssertEqual(KanaGrid.key(at: i, kanaOnly: true), i) }
+        XCTAssertNil(KanaGrid.key(at: 12, kanaOnly: true))
+        XCTAssertEqual(KanaGrid.key(at: 19, kanaOnly: false), 14)
+    }
+
+    func testRecentChoicesRankExactBeforePrefix() {
+        var memory = RecentChoices()
+        memory.remember("きょう", "京")
+        memory.remember("きょう", "今日")
+        memory.remember("きょうと", "京都")
+        XCTAssertEqual(memory.ranked("きょう"), ["今日", "京", "京都"])
+        XCTAssertTrue(memory.ranked("き").isEmpty)
+    }
+
+    func testLongVowelsAreNotExpanded() {
+        XCTAssertEqual(ReadingHints.normalize("あるデュいーの"), "あるでゅいーの")
+        XCTAssertEqual(ReadingHints.normalize("アルデュイーノ"), "あるでゅいーの")
+    }
 }

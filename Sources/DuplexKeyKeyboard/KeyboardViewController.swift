@@ -13,6 +13,20 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     private let globe = UIButton(type: .system)
     private var shortcuts: [String: [String]] = [:]
     private var choosingLayout = false
+    private let toolbar = UIStackView()
+    private let undoKey = UIButton(type: .system)
+    private let spaceKey = UIButton(type: .system)
+    private let deleteKey = UIButton(type: .system)
+    private let returnKey = UIButton(type: .system)
+    private var recent = RecentChoices()
+    private struct LastConversion {
+        let document: UUID
+        let before: String
+        let after: String?
+        let inserted: String
+        let clause: LiveClause
+    }
+    private var lastConversion: LastConversion?
     private let bar = UIScrollView()
     private let strip = UIStackView()
     private var layout = UIDevice.current.userInterfaceIdiom == .pad ? 1 : 0
@@ -74,6 +88,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
             if self.choosingLayout { self.convertOrRefresh() } else { self.showLayouts() }
         }, for: .touchUpInside)
         view.addSubview(layoutButton)
+        setupToolbar()
         view.addSubview(bar)
         bar.showsHorizontalScrollIndicator = false
         bar.addSubview(strip)
@@ -90,6 +105,10 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        if let saved = UserDefaults.standard.object(forKey: "layout") as? Int, (0...3).contains(saved) {
+            layout = saved
+        }
+        view.setNeedsLayout()
         requestSupplementaryLexicon { [weak self] lexicon in
             var entries: [String: [String]] = [:]
             for item in lexicon.entries where !item.userInput.isEmpty && !item.documentText.isEmpty
@@ -101,6 +120,94 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
                 self?.shortcuts = entries
             }
         }
+    }
+
+    private func setupToolbar() {
+        toolbar.axis = .horizontal
+        toolbar.distribution = .fillEqually
+        view.addSubview(toolbar)
+        for (button, label, token) in [(undoKey, "読みへ戻す", "undo"), (deleteKey, "削除", "⌫"),
+                                       (spaceKey, "空白", " "), (returnKey, "改行", "\n")] {
+            button.accessibilityLabel = label
+            button.tintColor = .label
+            button.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                self.tick()
+                if token == "undo" { self.restoreReading() }
+                else { self.handle(token) }
+            }, for: .touchUpInside)
+            toolbar.addArrangedSubview(button)
+        }
+        undoKey.setImage(UIImage(systemName: "arrow.uturn.backward"), for: .normal)
+        deleteKey.setImage(UIImage(systemName: "delete.left"), for: .normal)
+        for direction: UISwipeGestureRecognizer.Direction in [.left, .right, .up, .down] {
+            let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipeToolbar(_:)))
+            swipe.direction = direction
+            swipe.delaysTouchesEnded = true
+            toolbar.addGestureRecognizer(swipe)
+        }
+        updateToolbar()
+    }
+
+    private func updateToolbar() {
+        let composing = !reading.isEmpty
+        spaceKey.setTitle(composing ? "変換" : "空白", for: .normal)
+        returnKey.setTitle(composing ? "確定" : "改行", for: .normal)
+        spaceKey.accessibilityLabel = spaceKey.currentTitle
+        returnKey.accessibilityLabel = returnKey.currentTitle
+        undoKey.isEnabled = composing || lastConversion != nil
+        if deleteKey.isHidden != (layout != 1) {
+            deleteKey.isHidden = layout != 1
+            returnKey.isHidden = layout != 1
+        }
+    }
+
+    @objc private func swipeToolbar(_ sender: UISwipeGestureRecognizer) {
+        if sender.direction == .down { restoreReading() }
+        else if sender.direction == .up { commit() }
+        else if reading.isEmpty {
+            lastConversion = nil
+            updateToolbar()
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: sender.direction == .left ? -1 : 1)
+        } else {
+            cycleCandidate(sender.direction == .left ? 1 : -1)
+        }
+    }
+
+    private func cycleCandidate(_ step: Int) {
+        search?.cancel()
+        if selection == nil { convert() }
+        guard !candidates.isEmpty else { return }
+        let shownIndex = current.display == reading ? nil : candidates.firstIndex(of: current.display)
+        let origin = selection ?? shownIndex ?? (step > 0 ? -1 : 0)
+        let next = (origin + step + candidates.count) % candidates.count
+        selection = next
+        current.display = candidates[next]
+        mark(prefix + current.visible)
+        showCandidates()
+    }
+
+    private func restoreReading() {
+        search?.cancel()
+        search = nil
+        if reading.isEmpty {
+            guard let saved = lastConversion else { return }
+            lastConversion = nil
+            updateToolbar()
+            // Never erase text after a cursor move, selection or change of field.
+            guard textDocumentProxy.documentIdentifier == saved.document,
+                  textDocumentProxy.selectedText?.isEmpty != false,
+                  textDocumentProxy.documentContextBeforeInput == saved.before,
+                  textDocumentProxy.documentContextAfterInput == saved.after,
+                  saved.before.hasSuffix(saved.inserted) else { return }
+            for _ in saved.inserted { textDocumentProxy.deleteBackward() }
+            current = saved.clause
+            candidates = [reading, current.display]
+        }
+        current.display = reading
+        selection = nil
+        mark(prefix + current.visible)
+        showCandidates()
     }
 
     private var preferredHeight: CGFloat {
@@ -120,6 +227,9 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
             let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
                 guard let self else { return }
                 self.layout = index
+                if index == 1 {
+                    for pad in [self.left, self.right] { pad.mode = 2; pad.uppercase = false }
+                }
                 UserDefaults.standard.set(index, forKey: "layout")
                 self.view.setNeedsLayout()
                 if self.reading.isEmpty { self.showCandidates() } else { self.convertOrRefresh() }
@@ -173,6 +283,10 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         globe.frame = CGRect(x: frame.minX + 16, y: frame.maxY - footer, width: 52, height: footer)
         bar.frame = CGRect(x: frame.minX + 5, y: frame.minY + top, width: max(0, w - 10), height: h - top)
         layoutButton.frame = CGRect(x: frame.maxX - 68, y: frame.maxY - footer, width: 52, height: footer)
+        let start = globe.isHidden ? frame.minX + 6 : globe.frame.maxX
+        toolbar.frame = CGRect(x: start, y: frame.maxY - footer, width: max(0, layoutButton.frame.minX - start), height: footer)
+        for pad in [left, right] { pad.kanaOnly = layout == 1 }
+        if deleteKey.isHidden != (layout != 1) { updateToolbar() }
         let inset = w * 14 / 1206
         let area = CGRect(x: frame.minX + inset, y: frame.minY + h, width: w - 2 * inset,
                           height: max(0, frame.height - h - footer - 3.5))
@@ -188,6 +302,9 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         right.cancelAllTouches()
         stream.reset()
         commit()
+        lastConversion = nil
+        recent = RecentChoices()
+        updateToolbar()
         super.viewWillDisappear(animated)
     }
 
@@ -234,12 +351,25 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         guard !reading.isEmpty else { return }
         if let replacement { mark(prefix + replacement + current.suffix) }
         else if search != nil && selection == nil { search?.cancel(); convert() }
+        let output = replacement ?? current.display
+        if replacement != nil || selection != nil {
+            recent.remember(ReadingHints.normalize(reading), output)
+        }
+        var saved = current
+        saved.display = output
         textDocumentProxy.unmarkText()
+        lastConversion = nil
+        if output != reading, !saved.visible.isEmpty, saved.visible.count <= 64,
+           let context = textDocumentProxy.documentContextBeforeInput, context.hasSuffix(saved.visible) {
+            lastConversion = LastConversion(document: textDocumentProxy.documentIdentifier, before: context,
+                after: textDocumentProxy.documentContextAfterInput, inserted: saved.visible, clause: saved)
+        }
         clearState()
     }
 
     private func showCandidates() {
         choosingLayout = false
+        updateToolbar()
         for pad in [left, right] where pad.composing != !reading.isEmpty {
             pad.composing = !reading.isEmpty
         }
@@ -276,7 +406,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         let result = converter.requestCandidates(input, options: options)
         search = nil
         let key = ReadingHints.normalize(reading)
-        let hints = (shortcuts[key] ?? []) + ReadingHints.suggestions(key)
+        let hints = recent.ranked(key) + (shortcuts[key] ?? []) + ReadingHints.suggestions(key)
         current.display = ReadingHints.preferred(key) ?? LiveClause.exact(reading, results: result.mainResults.prefix(12).map {
             (text: $0.text, ruby: $0.data.map { $0.ruby }.joined())
         })
@@ -327,6 +457,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     }
 
     private func handle(_ token: String) {
+        if lastConversion != nil { lastConversion = nil; updateToolbar() }
         if choosingLayout { showCandidates() }
         if let mode = KanaGrid.modes.firstIndex(of: token) {
             commit()
@@ -343,13 +474,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
             else if reading.isEmpty { textDocumentProxy.deleteBackward() }
             else { revise(String(reading.dropLast())) }
         } else if !reading.isEmpty && token == " " {
-            search?.cancel()
-            if selection == nil { convert() }
-            let next = ((selection ?? -1) + 1) % candidates.count
-            selection = next
-            current.display = candidates[next]
-            mark(prefix + current.visible)
-            showCandidates()
+            cycleCandidate(1)
         } else if !reading.isEmpty && token == "\n" {
             commit()
         } else if !reading.isEmpty && LiveClause.punctuation(token) {

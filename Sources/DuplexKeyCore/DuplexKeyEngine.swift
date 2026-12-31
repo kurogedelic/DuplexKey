@@ -204,6 +204,10 @@ public final class DuplexStream {
 
 /// Five columns. The return key occupies the last two cells on the right.
 enum KanaGrid {
+    static func key(at slot: Int, kanaOnly: Bool) -> Int? {
+        if kanaOnly { return (0..<12).contains(slot) ? slot : nil }
+        return slot == 19 ? 14 : slots.firstIndex(of: slot)
+    }
     static let slots = [1, 2, 3, 6, 7, 8, 11, 12, 13, 16, 17, 18, 4, 9, 14, 0, 5, 10, 15]
     static let modes = ["☆123", "ABC", "あいう", "☺︎"]
     static let letters = ["@/_:~","abc","def","ghi","jkl","mno","pqrs","tuv","wxyz","⇧","'\"-",".,?!"]
@@ -258,7 +262,16 @@ struct LiveClause {
 enum ReadingHints {
     static func normalize(_ input: String) -> String {
         let kana = input.precomposedStringWithCompatibilityMapping
-        return kana.applyingTransform(.hiraganaToKatakana, reverse: true) ?? kana
+        // Translate only kana letters. ICU can expand ー to a vowel.
+        var result = ""
+        for scalar in kana.unicodeScalars {
+            if (0x30A1...0x30F6).contains(scalar.value), let hira = Unicode.Scalar(scalar.value - 0x60) {
+                result.unicodeScalars.append(hira)
+            } else {
+                result.unicodeScalars.append(scalar)
+            }
+        }
+        return result
     }
 
     private static let words = [
@@ -309,5 +322,24 @@ enum ReadingHints {
             }
         }
         return rest.isEmpty && total > 0 ? total : nil
+    }
+}
+
+/// Bounded, in-memory ranking of explicit choices. Never auto-insert a completion.
+struct RecentChoices {
+    private var list: [(key: String, text: String)] = []
+
+    mutating func remember(_ key: String, _ text: String) {
+        guard (2...24).contains(key.count), !text.isEmpty, text.count <= 32 else { return }
+        list.removeAll { $0.key == key && $0.text == text }
+        list.insert((key, text), at: 0)
+        if list.count > 64 { list.removeLast() }
+    }
+
+    func ranked(_ key: String) -> [String] {
+        guard key.count >= 2 else { return [] }
+        let exact = list.filter { $0.key == key }.prefix(3)
+        let completions = list.filter { $0.key != key && $0.key.hasPrefix(key) }.prefix(2)
+        return exact.map { $0.text } + completions.map { $0.text }
     }
 }
