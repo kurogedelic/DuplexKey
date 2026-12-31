@@ -11,6 +11,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     private let left = DuplexPadView()
     private let right = DuplexPadView()
     private let globe = UIButton(type: .system)
+    private var shortcuts: [String: [String]] = [:]
     private var choosingLayout = false
     private let bar = UIScrollView()
     private let strip = UIStackView()
@@ -22,8 +23,8 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     private var prefix: String { previous.map { $0.visible }.joined() }
     private let layoutButton = UIButton(type: .system)
     private let feedback = UIImpactFeedbackGenerator(style: .light)
-    private var clicks = true
-    private var vibration = true
+    private var clicks = UserDefaults.standard.object(forKey: "clicks") as? Bool ?? true
+    private var vibration = UserDefaults.standard.object(forKey: "vibration") as? Bool ?? true
 
     override func loadView() {
         view = ClickInputView(frame: .zero, inputViewStyle: .keyboard)
@@ -46,6 +47,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        if let saved = UserDefaults.standard.object(forKey: "layout") as? Int, (0...3).contains(saved) { layout = saved }
         view.backgroundColor = UIColor { traits in
             traits.userInterfaceStyle == .dark ? UIColor(white: 32 / 255.0, alpha: 1)
                 : UIColor(red: 0.82, green: 0.84, blue: 0.87, alpha: 1)
@@ -86,9 +88,24 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         ])
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        requestSupplementaryLexicon { [weak self] lexicon in
+            var entries: [String: [String]] = [:]
+            for item in lexicon.entries where !item.userInput.isEmpty && !item.documentText.isEmpty
+                && item.userInput != item.documentText {
+                let key = ReadingHints.normalize(item.userInput)
+                entries[key, default: []].append(item.documentText)
+            }
+            Task { @MainActor [weak self, entries] in
+                self?.shortcuts = entries
+            }
+        }
+    }
+
     private var preferredHeight: CGFloat {
-        if UIDevice.current.userInterfaceIdiom == .pad { return 320 }
-        return (traitCollection.verticalSizeClass == .compact ? 208 : 278) + (needsInputModeSwitchKey ? 44 : 0)
+        if UIDevice.current.userInterfaceIdiom == .pad { return 354 }
+        return (traitCollection.verticalSizeClass == .compact ? 208 : 278) + 44
     }
 
     private func showLayouts() {
@@ -103,6 +120,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
             let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
                 guard let self else { return }
                 self.layout = index
+                UserDefaults.standard.set(index, forKey: "layout")
                 self.view.setNeedsLayout()
                 if self.reading.isEmpty { self.showCandidates() } else { self.convertOrRefresh() }
             })
@@ -129,6 +147,8 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
                     self.bar.contentOffset = .zero
                     return
                 }
+                UserDefaults.standard.set(self.clicks, forKey: "clicks")
+                UserDefaults.standard.set(self.vibration, forKey: "vibration")
                 self.showLayouts()
                 self.tick()
             }, for: .touchUpInside)
@@ -147,12 +167,12 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         let w = frame.width
         guard w > 0 else { return }
         globe.isHidden = !needsInputModeSwitchKey
-        let footer: CGFloat = globe.isHidden ? 0 : 44
+        let footer: CGFloat = 44
         let top: CGFloat = frame.height - footer < 220 ? 4 : 7
         let h: CGFloat = (frame.height - footer < 220 ? 36 : 51.5) + top
         globe.frame = CGRect(x: frame.minX + 16, y: frame.maxY - footer, width: 52, height: footer)
-        bar.frame = CGRect(x: frame.minX + 5, y: frame.minY + top, width: max(0, w - 52), height: h - top)
-        layoutButton.frame = CGRect(x: frame.maxX - 46, y: frame.minY + top, width: 44, height: h - top)
+        bar.frame = CGRect(x: frame.minX + 5, y: frame.minY + top, width: max(0, w - 10), height: h - top)
+        layoutButton.frame = CGRect(x: frame.maxX - 68, y: frame.maxY - footer, width: 52, height: footer)
         let inset = w * 14 / 1206
         let area = CGRect(x: frame.minX + inset, y: frame.minY + h, width: w - 2 * inset,
                           height: max(0, frame.height - h - footer - 3.5))
@@ -255,14 +275,17 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         input.insertAtCursorPosition(reading, inputStyle: .direct)
         let result = converter.requestCandidates(input, options: options)
         search = nil
-        current.display = LiveClause.exact(reading, results: result.mainResults.prefix(12).map {
+        let key = ReadingHints.normalize(reading)
+        let hints = (shortcuts[key] ?? []) + ReadingHints.suggestions(key)
+        current.display = ReadingHints.preferred(key) ?? LiveClause.exact(reading, results: result.mainResults.prefix(12).map {
             (text: $0.text, ruby: $0.data.map { $0.ruby }.joined())
         })
         let live = prefix + current.visible
         if live != marked { mark(live) }
         let katakana = reading.applyingTransform(.hiraganaToKatakana, reverse: false) ?? reading
         var seen = Set<String>()
-        candidates = (result.mainResults.prefix(12).map { $0.text } + [reading, katakana])
+        let dictionary = result.mainResults.prefix(12).map { $0.text }
+        candidates = (hints + dictionary + [reading, katakana])
             .filter { !$0.isEmpty && seen.insert($0).inserted }
         showCandidates()
     }

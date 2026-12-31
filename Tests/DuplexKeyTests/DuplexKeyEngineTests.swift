@@ -165,4 +165,21 @@ final class DuplexKeyEngineTests: XCTestCase {
         part.revise(to: "きょう")
         XCTAssertEqual(part.visible, "きょう")
     }
+
+    func testLocalReadingHints() {
+        for input in ["よんじゅうご", "よんじゅーご", "ヨンジューゴ", "ﾖﾝｼﾞｭｰｺﾞ"] {
+            XCTAssertEqual(ReadingHints.preferred(ReadingHints.normalize(input)), "45")
+        }
+        XCTAssertEqual(ReadingHints.number("にせんろっぴゃくきゅうじゅうに"), 2692)
+        XCTAssertNil(ReadingHints.number("よんじゅうごにん"))
+        XCTAssertNil(ReadingHints.number("じゅうじゅう"))
+        XCTAssertNil(ReadingHints.preferred("に"))
+        XCTAssertEqual(ReadingHints.suggestions("に"), ["2"])
+        XCTAssertEqual(ReadingHints.preferred("りょうて"), "両手")
+        for input in ["あるデュいーの", "アルデュイーノ", "あるでゅいの"] {
+            XCTAssertEqual(ReadingHints.preferred(ReadingHints.normalize(input)), "Arduino")
+        }
+        XCTAssertNil(ReadingHints.preferred("あるでゅ"))
+        XCTAssertEqual(ReadingHints.suggestions("あるでゅ"), ["Arduino"])
+    }
 }
