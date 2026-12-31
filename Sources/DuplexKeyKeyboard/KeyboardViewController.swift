@@ -7,7 +7,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     private let left = DuplexPadView()
     private let right = DuplexPadView()
     private let globe = UIButton(type: .system)
-    private let layoutButton = UIButton(type: .system)
+    private var choosingLayout = false
     private let bar = UIScrollView()
     private let strip = UIStackView()
     private var layout = UIDevice.current.userInterfaceIdiom == .pad ? 1 : 0
@@ -27,7 +27,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor { traits in
-            traits.userInterfaceStyle == .dark ? UIColor(white: 0.13, alpha: 1)
+            traits.userInterfaceStyle == .dark ? UIColor(white: 32 / 255.0, alpha: 1)
                 : UIColor(red: 0.82, green: 0.84, blue: 0.87, alpha: 1)
         }
         let constraint = view.heightAnchor.constraint(equalToConstant: preferredHeight)
@@ -36,19 +36,14 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         height = constraint
         for pad in [left, right] {
             pad.delegate = self
+            pad.onLayoutRequest = { [weak self] in self?.showLayouts() }
             view.addSubview(pad)
         }
         globe.setImage(UIImage(systemName: "globe"), for: .normal)
         globe.accessibilityLabel = "次のキーボード"
         globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
-        layoutButton.setImage(UIImage(systemName: "keyboard"), for: .normal)
-        layoutButton.accessibilityLabel = "配列を選択"
-        layoutButton.showsMenuAsPrimaryAction = true
-        updateMenu()
-        for button in [globe, layoutButton] {
-            button.tintColor = .label
-            view.addSubview(button)
-        }
+        globe.tintColor = .label
+        view.addSubview(globe)
         view.addSubview(bar)
         bar.showsHorizontalScrollIndicator = false
         bar.addSubview(strip)
@@ -65,21 +60,30 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     private var preferredHeight: CGFloat {
         if UIDevice.current.userInterfaceIdiom == .pad { return 320 }
-        return traitCollection.verticalSizeClass == .compact ? 204 : 264
+        return (traitCollection.verticalSizeClass == .compact ? 204 : 271) + (needsInputModeSwitchKey ? 44 : 0)
     }
 
-    private func updateMenu() {
-        let titles = ["標準", "両手", "右手", "左手"]
-        layoutButton.menu = UIMenu(children: titles.enumerated().map { index, name in
-            UIAction(title: name, state: index == layout ? .on : .off) { [weak self] _ in
+    private func showLayouts() {
+        search?.cancel()
+        choosingLayout = true
+        strip.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        bar.contentOffset = .zero
+        for (index, title) in ["標準", "両手", "右手", "左手"].enumerated() {
+            var config = UIButton.Configuration.plain()
+            config.title = title
+            config.baseForegroundColor = layout == index ? .systemBlue : .label
+            let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
                 guard let self else { return }
-                self.left.cancelAllTouches()
-                self.right.cancelAllTouches()
                 self.layout = index
-                self.updateMenu()
                 self.view.setNeedsLayout()
-            }
-        })
+                if self.reading.isEmpty { self.showCandidates() } else { self.convertOrRefresh() }
+            })
+            strip.addArrangedSubview(button)
+        }
+    }
+
+    private func convertOrRefresh() {
+        if selection == nil { convert() } else { showCandidates() }
     }
 
     override func viewDidLayoutSubviews() {
@@ -88,13 +92,14 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         let frame = view.bounds.inset(by: view.safeAreaInsets)
         let w = frame.width
         guard w > 0 else { return }
-        let h: CGFloat = frame.height < 220 ? 36 : 44
         globe.isHidden = !needsInputModeSwitchKey
-        globe.frame = CGRect(x: frame.minX, y: frame.minY, width: h, height: h)
-        layoutButton.frame = CGRect(x: frame.maxX - h, y: frame.minY, width: h, height: h)
-        let inset: CGFloat = globe.isHidden ? 3 : h
-        bar.frame = CGRect(x: frame.minX + inset, y: frame.minY, width: max(0, w - inset - h), height: h)
-        let area = CGRect(x: frame.minX + 3, y: frame.minY + h, width: w - 6, height: max(0, frame.height - h - 4))
+        let footer: CGFloat = globe.isHidden ? 0 : 44
+        let h: CGFloat = frame.height - footer < 220 ? 36 : 51.5
+        globe.frame = CGRect(x: frame.minX + 16, y: frame.maxY - footer, width: 52, height: footer)
+        bar.frame = CGRect(x: frame.minX + 5, y: frame.minY, width: max(0, w - 10), height: h)
+        let inset = w * 14 / 1206
+        let area = CGRect(x: frame.minX + inset, y: frame.minY + h, width: w - 2 * inset,
+                          height: max(0, frame.height - h - footer - 3.5))
         left.isHidden = layout == 0 || layout == 2
         right.isHidden = layout == 3
         let width = layout == 1 ? min(400, (area.width - 6) / 2) : min(340, area.width * 0.84)
@@ -155,6 +160,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     }
 
     private func showCandidates() {
+        choosingLayout = false
         for pad in [left, right] where pad.composing != !reading.isEmpty {
             pad.composing = !reading.isEmpty
         }
@@ -218,6 +224,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     }
 
     private func handle(_ token: String) {
+        if choosingLayout { showCandidates() }
         if let mode = KanaGrid.modes.firstIndex(of: token) {
             commit()
             for pad in [left, right] { pad.uppercase = false; pad.mode = mode }
@@ -239,6 +246,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
             commit()
         } else if token == "゛" {
             if !reading.isEmpty { revise(DuplexKeyEngine.apply(reading, token: token)) }
+            else { textDocumentProxy.insertText("^_^") }
         } else if token.unicodeScalars.allSatisfy({ (0x3041...0x3096).contains($0.value) || $0.value == 0x30FC }) {
             if selection != nil || reading.count >= 64 { commit() }
             revise(reading + token)

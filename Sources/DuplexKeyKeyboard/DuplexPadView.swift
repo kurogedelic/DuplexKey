@@ -17,6 +17,7 @@ final class DuplexPadView: UIView {
     weak var delegate: DuplexPadViewDelegate?
     var flickRadius: Double = DuplexKeyEngine.defaultFlickRadius
 
+    var onLayoutRequest: (() -> Void)?
     var mode = 2 { didSet { refresh() } }
     var uppercase = false { didSet { refresh() } }
     var composing = false { didSet { refresh() } }
@@ -24,10 +25,10 @@ final class DuplexPadView: UIView {
     private var activeTouches: [ObjectIdentifier: ActiveTouch] = [:]
 
     private static let keyBackgroundColor = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 0.36, alpha: 1) : .white
+        traits.userInterfaceStyle == .dark ? UIColor(white: 66 / 255.0, alpha: 1) : .white
     }
     private static let actionKeyBackgroundColor = UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(white: 0.22, alpha: 1)
+        traits.userInterfaceStyle == .dark ? UIColor(white: 45 / 255.0, alpha: 1)
             : UIColor(red: 0.68, green: 0.71, blue: 0.75, alpha: 1)
     }
 
@@ -42,7 +43,8 @@ final class DuplexPadView: UIView {
         if i == 13 { return composing ? "変換" : "空白" }
         if i == 14 { return composing ? "確定" : "改行" }
         if mode == 1 { return uppercase ? KanaGrid.letters[i].uppercased() : KanaGrid.letters[i] }
-        if mode == 2 && i == 9 { return "小゛゜" }
+        if mode == 2 && i == 9 { return composing ? "小゛゜" : "^_^" }
+        if mode == 2 && i == 10 { return "わ" }
         if mode == 2 && i == 11 { return "、。?!" }
         return token(i)
     }
@@ -69,10 +71,13 @@ final class DuplexPadView: UIView {
         isExclusiveTouch = false
         backgroundColor = .clear
 
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(layoutHold(_:)))
+        hold.delaysTouchesEnded = false
+        addGestureRecognizer(hold)
         for _ in KanaGrid.slots {
             let label = UILabel()
             label.textAlignment = .center
-            label.layer.cornerRadius = 9
+            label.layer.cornerRadius = 10
             label.layer.cornerCurve = .continuous
             label.clipsToBounds = true
             label.adjustsFontSizeToFitWidth = true
@@ -82,6 +87,17 @@ final class DuplexPadView: UIView {
             keyLabels.append(label)
         }
         refresh()
+    }
+
+    @objc private func layoutHold(_ recognizer: UILongPressGestureRecognizer) {
+        if recognizer.state == .began { onLayoutRequest?() }
+    }
+
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer is UILongPressGestureRecognizer {
+            return keyIndex(at: gestureRecognizer.location(in: self)) == 17
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
     override func layoutSubviews() {
@@ -95,8 +111,15 @@ final class DuplexPadView: UIView {
                                  width: w, height: i == 14 ? 2 * h : h)
                 .insetBy(dx: w < 52 ? 1.5 : 3, dy: h < 45 ? 2 : 3.5)
             let small = i >= 13 || (mode == 2 && (i == 9 || i == 11)) || mode == 1
-            let size = small ? min(18, w * 0.29, h * 0.39) : min(27, w * 0.5, h * 0.52)
+            let size = small ? min(15.5, w * 0.245, h * 0.34) : min(23, w * 0.5, h * 0.395)
             label.font = .systemFont(ofSize: max(12, size))
+            for icon in label.subviews.compactMap({ $0 as? UIImageView }) {
+                icon.frame = label.bounds.insetBy(dx: 2, dy: 2)
+            }
+            if let dash = label.viewWithTag(101) {
+                dash.frame = CGRect(x: label.bounds.midX + 2.5, y: label.bounds.midY + size * 0.56,
+                                    width: size * 0.51, height: 1.2)
+            }
         }
     }
 
@@ -171,14 +194,39 @@ final class DuplexPadView: UIView {
         let label = keyLabels[index]
         label.backgroundColor = .systemGray
         label.textColor = .white
+        if index >= 12 { return }
+        label.subviews.forEach { $0.isHidden = true }
         label.text = displayText
     }
 
     private func restoreKeyAppearance(at index: Int) {
         let label = keyLabels[index]
-        let normal = index < 12 || index == mode + 15
+        let normal = index != mode + 15
         label.backgroundColor = normal ? Self.keyBackgroundColor : Self.actionKeyBackgroundColor
         label.textColor = .label
+        label.subviews.forEach { $0.removeFromSuperview() }
         label.text = title(index)
+        label.accessibilityLabel = title(index)
+        var symbol: String?
+        switch index {
+        case 12: symbol = "delete.left"; label.accessibilityLabel = "削除"
+        case 14 where !composing: symbol = "return"
+        case 18: symbol = "face.smiling.inverse"; label.accessibilityLabel = "絵文字"
+        case 10 where mode == 2:
+            let dash = UIView()
+            dash.tag = 101
+            dash.backgroundColor = .label
+            label.addSubview(dash)
+        default: break
+        }
+        if let symbol, let image = UIImage(systemName: symbol) {
+            label.text = nil
+            let icon = UIImageView(image: image)
+            icon.tintColor = .label
+            icon.contentMode = .center
+            icon.preferredSymbolConfiguration = .init(pointSize: bounds.width < 235 ? 16 : 22, weight: .regular)
+            label.addSubview(icon)
+        }
+        setNeedsLayout()
     }
 }
