@@ -22,6 +22,11 @@ SwiftUIとWKWebViewに同梱したHTMLとJavaScriptで動作します。通信�
 
 次の実験では通常の両手入力を基準に、連続スワイプ、同時押しによる拗音、個人別の方向補正を一つずつ比較します。将来の変換はローカル辞書を先に表示し、小型モデルの再評価は非同期に行う方針です。原文は常に選択可能にし、学習は停止・消去できるようにします。
 
+## Bundle ID
+
+- 本体（Lab） `kurogedelic.DuplexKey`
+- キーボード拡張（実装予定） `kurogedelic.DuplexKey.Keyboard`
+
 ## Test
 
 Node.js 18以上でリポジトリ直下から `node test.cjs` を実行します。入力順、キャンセル、かな修飾、模擬ポインターを検証します。WebKitの実際のタッチ配送は実機確認が必要です。

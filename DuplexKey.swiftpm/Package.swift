@@ -10,7 +10,7 @@ let package = Package(
         .iOSApplication(
             name: "DuplexKey",
             targets: ["AppModule"],
-            bundleIdentifier: "com.hugelton.DuplexKeyLab",
+            bundleIdentifier: "kurogedelic.DuplexKey",
             displayVersion: "0.1",
             bundleVersion: "1",
             accentColor: .presetColor(.blue),
