@@ -83,7 +83,7 @@ final class MainViewController: UIViewController {
         let card = makeCard()
         card.addArrangedSubview(makeHeading("両手親指かなフリックキーボード"))
         card.addArrangedSubview(makeBody(
-            "左右の親指で交互にかなを打つためのキーボードです。先に触れた指を後から離しても、触れた順に入力が確定します。完全ローカル動作（フルアクセス不要）で通信や入力履歴の保存は行いません。"
+            "左右の親指で交互にかなを打つためのキーボードです。先に触れた指を後から離しても、触れた順に入力が確定します。右上の配列ボタンから「両手」を選べます。入力・変換にフルアクセスは不要です。振動を使う場合のみ、設定でフルアクセスを許可してください。許可するとOS上は通信も可能になりますが、DuplexKeyは通信や入力履歴の保存を行いません。"
         ))
         return card
     }

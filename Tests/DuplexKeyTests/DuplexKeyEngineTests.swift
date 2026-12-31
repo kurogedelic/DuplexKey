@@ -136,4 +136,25 @@ final class DuplexKeyEngineTests: XCTestCase {
         XCTAssertEqual(KanaGrid.token(index: 1, mode: 1, dy: -24), "c")
         XCTAssertEqual(KanaGrid.token(index: 10, mode: 0), "0")
     }
+
+    func testPunctuationStaysWithLiveConversion() {
+        var part = LiveClause(kana: "きょう", display: "今日")
+        for token in ["？", "？", "、", "！", "。"] {
+            XCTAssertTrue(LiveClause.punctuation(token))
+            part.suffix += token
+        }
+        XCTAssertEqual(part.visible, "今日？？、！。")
+        part.deleteLast()
+        part.display = "きょう"
+        XCTAssertEqual(part.visible, "きょう？？、！")
+        XCTAssertEqual(part.kana, "きょう")
+        XCTAssertFalse(LiveClause.punctuation("き"))
+    }
+
+    func testLiveConversionRejectsLongerPredictions() {
+        let choices = [(text: "今日は", ruby: "キョウハ"), (text: "今日", ruby: "キョウ")]
+        XCTAssertEqual(LiveClause.exact("きょう", results: choices), "今日")
+        XCTAssertEqual(LiveClause.exact("きょ", results: choices), "きょ")
+        XCTAssertEqual(LiveClause.exact("こ", results: [("子", "コ")]), "こ")
+    }
 }

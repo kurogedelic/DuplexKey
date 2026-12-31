@@ -21,6 +21,7 @@ final class DuplexPadView: UIView {
     var mode = 2 { didSet { refresh() } }
     var uppercase = false { didSet { refresh() } }
     var composing = false { didSet { refresh() } }
+    private var bubbles: [Int: FlickBubble] = [:]
     private var keyLabels: [UILabel] = []
     private var activeTouches: [ObjectIdentifier: ActiveTouch] = [:]
 
@@ -179,8 +180,19 @@ final class DuplexPadView: UIView {
 
     private func updateStroke(for active: ActiveTouch, at point: CGPoint) {
         guard active.keyIndex < 12 else { return }
-        active.stroke.token = token(active.keyIndex, dx: Double(point.x - active.startPoint.x),
-                                    dy: Double(point.y - active.startPoint.y))
+        let delta = CGPoint(x: point.x - active.startPoint.x, y: point.y - active.startPoint.y)
+        active.stroke.token = token(active.keyIndex, dx: Double(delta.x), dy: Double(delta.y))
+        let i = active.keyIndex
+        if hypot(delta.x, delta.y) >= CGFloat(flickRadius) && active.stroke.token != token(i) {
+            let bubble = bubbles[i] ?? FlickBubble()
+            if bubble.superview == nil {
+                bubbles[i] = bubble
+                addSubview(bubble)
+            }
+            bubble.present(active.stroke.token, from: keyLabels[i].frame, delta: delta, in: bounds)
+        } else {
+            bubbles.removeValue(forKey: i)?.removeFromSuperview()
+        }
         keyLabels[active.keyIndex].text = active.stroke.token
     }
 
@@ -200,6 +212,7 @@ final class DuplexPadView: UIView {
     }
 
     private func restoreKeyAppearance(at index: Int) {
+        bubbles.removeValue(forKey: index)?.removeFromSuperview()
         let label = keyLabels[index]
         let normal = index != mode + 15
         label.backgroundColor = normal ? Self.keyBackgroundColor : Self.actionKeyBackgroundColor
@@ -228,5 +241,52 @@ final class DuplexPadView: UIView {
             label.addSubview(icon)
         }
         setNeedsLayout()
+    }
+}
+
+/// One overlay per finger. The point always faces the original key.
+private final class FlickBubble: UIView {
+    private let text = UILabel()
+    private let shape = CAShapeLayer()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        layer.addSublayer(shape)
+        layer.shadowColor = UIColor.black.cgColor
+        layer.shadowOpacity = 0.22
+        layer.shadowRadius = 5
+        layer.shadowOffset = CGSize(width: 0, height: 2)
+        text.textAlignment = .center
+        text.textColor = .label
+        addSubview(text)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func present(_ value: String, from key: CGRect, delta: CGPoint, in area: CGRect) {
+        let horizontal = abs(delta.x) > abs(delta.y)
+        let x: CGFloat = horizontal ? (delta.x < 0 ? -1 : 1) : 0
+        let y: CGFloat = horizontal ? 0 : (delta.y < 0 ? -1 : 1)
+        let size = min(80, max(48, key.width + 6), key.height * 1.7)
+        let tip: CGFloat = 12
+        let cx = min(area.maxX - size/2, max(size/2, key.midX + x * (key.width + size)/2))
+        let cy = min(area.maxY - size/2, max(-36 + size/2, key.midY + y * (key.height + size)/2))
+        frame = CGRect(x: cx - size/2, y: cy - size/2, width: size, height: size)
+        let path = UIBezierPath(roundedRect: bounds, cornerRadius: 11)
+        let base = CGPoint(x: size/2 - x * (size/2 - 1), y: size/2 - y * (size/2 - 1))
+        path.move(to: CGPoint(x: base.x + y * tip, y: base.y - x * tip))
+        path.addLine(to: CGPoint(x: base.x - x * tip, y: base.y - y * tip))
+        path.addLine(to: CGPoint(x: base.x - y * tip, y: base.y + x * tip))
+        path.close()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        shape.path = path.cgPath
+        shape.fillColor = (traitCollection.userInterfaceStyle == .dark ? UIColor(white: 0.28, alpha: 1) : UIColor.white).cgColor
+        layer.shadowPath = path.cgPath
+        CATransaction.commit()
+        text.frame = bounds
+        text.font = .systemFont(ofSize: min(32, size * 0.46))
+        text.text = value
     }
 }
