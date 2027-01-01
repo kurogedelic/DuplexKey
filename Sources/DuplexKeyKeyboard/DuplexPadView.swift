@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import UIKit
 
+enum SplitKeySpacing {
+    static func inset(width: CGFloat, height: CGFloat) -> CGFloat {
+        // Two half-gaps form each gutter, including the center seam.
+        min(3, max(2, min(width, height) / 20))
+    }
+}
+
 protocol DuplexPadViewDelegate: AnyObject {
     func padView(_ padView: DuplexPadView, didBegin stroke: DuplexStroke)
     func padView(_ padView: DuplexPadView, didUpdate stroke: DuplexStroke)
@@ -126,7 +133,8 @@ final class DuplexPadView: UIView {
         if let solo = soloKey {
             for (i, label) in keyLabels.enumerated() { label.isHidden = i != solo }
             let label = keyLabels[solo]
-            label.frame = bounds.insetBy(dx: bounds.width < 52 ? 1.5 : 3, dy: bounds.height < 45 ? 2 : 3.5)
+            let inset = SplitKeySpacing.inset(width: bounds.width, height: bounds.height)
+            label.frame = bounds.insetBy(dx: inset, dy: inset)
             let size = solo == 11 ? min(15.5, bounds.width * 0.245, bounds.height * 0.34)
                 : min(23, bounds.width * 0.5, bounds.height * 0.395)
             label.font = .systemFont(ofSize: max(12, size))
@@ -140,13 +148,16 @@ final class DuplexPadView: UIView {
         let w = bounds.width / CGFloat(columns)
         let h = bounds.height / CGFloat(rows)
         guard w > 0, h > 0 else { return }
+        let gap = SplitKeySpacing.inset(width: w, height: h)
+        let dx = kanaOnly ? gap : (w < 52 ? 1.5 : 3)
+        let dy = kanaOnly ? gap : (h < 45 ? 2 : 3.5)
         for (i, label) in keyLabels.enumerated() {
             label.isHidden = (kanaOnly && i >= 12) || (kanaOnly && hidesBottomRow && (9...11).contains(i))
             if label.isHidden { continue }
             let slot = kanaOnly ? i : KanaGrid.slots[i]
             label.frame = CGRect(x: CGFloat(slot % columns) * w, y: CGFloat(slot / columns) * h,
                                  width: w, height: i == 14 ? 2 * h : h)
-                .insetBy(dx: w < 52 ? 1.5 : 3, dy: h < 45 ? 2 : 3.5)
+                .insetBy(dx: dx, dy: dy)
             let small = i >= 13 || (mode == 2 && (i == 9 || i == 11)) || mode == 1
             let size = small ? min(15.5, w * 0.245, h * 0.34) : min(23, w * 0.5, h * 0.395)
             label.font = .systemFont(ofSize: max(12, size))
@@ -459,12 +470,12 @@ final class DuplexBottomRowView: UIView {
         let unit = bounds.width / 6
         let h = bounds.height
         guard unit > 0, h > 0 else { return }
-        let dx: CGFloat = unit < 52 ? 1.5 : 3
-        let dy: CGFloat = h < 45 ? 2 : 3.5
+        let dx = SplitKeySpacing.inset(width: unit, height: h)
+        let dy = dx
         leftMark.frame = CGRect(x: 0, y: 0, width: unit, height: h).insetBy(dx: dx, dy: dy)
         space.frame = CGRect(x: 2 * unit, y: 0, width: 2 * unit, height: h).insetBy(dx: dx, dy: dy)
         let small = min(15.5, unit * 0.245, h * 0.34)
         leftMark.titleLabel?.font = .systemFont(ofSize: max(16, small + 4))
-        space.titleLabel?.font = .systemFont(ofSize: max(12, small))
+        space.titleLabel?.font = .systemFont(ofSize: min(18, max(14, h * 0.30)))
     }
 }

@@ -263,7 +263,7 @@ final class KeyboardStartupTests: XCTestCase {
         let controller = KeyboardViewController()
         controller.loadViewIfNeeded()
         let root = try XCTUnwrap(controller.view)
-        for width: CGFloat in [402, 320, 768] {
+        for width: CGFloat in [402, 320, 768, 1194] {
             root.frame = CGRect(x: 0, y: 0, width: width, height: 278)
             for mode in [1, 0, 3, 2, 4, 1] {
                 controller.selectLayout(mode)
@@ -283,6 +283,32 @@ final class KeyboardStartupTests: XCTestCase {
                 XCTAssertTrue(root.hitTest(point, with: nil) === gear)
                 let bar = try XCTUnwrap(root.subviews.first { $0 is UIScrollView })
                 XCTAssertFalse(bar.frame.intersects(gear.frame))
+                if split {
+                    let row = try XCTUnwrap(root.subviews.compactMap { $0 as? DuplexBottomRowView }.first)
+                    row.layoutIfNeeded()
+                    let mainPads = pads.filter { $0.soloKey == nil }.sorted { $0.frame.minX < $1.frame.minX }
+                    XCTAssertEqual(mainPads.count, 2)
+                    guard mainPads.count == 2 else { continue }
+                    let labels = mainPads.flatMap { pad in
+                        pad.subviews.compactMap { $0 as? UILabel }.filter { !$0.isHidden }
+                            .map { $0.convert($0.bounds, to: root) }.sorted { $0.minY < $1.minY }.prefix(3)
+                    }.sorted { $0.minX < $1.minX }
+                    XCTAssertEqual(labels.count, 6)
+                    guard labels.count == 6 else { continue }
+                    let space = row.space.convert(row.space.bounds, to: root)
+                    let gap = labels[1].minX - labels[0].maxX
+                    for i in 1..<6 {
+                        XCTAssertEqual(labels[i].minX - labels[i - 1].maxX, gap, accuracy: 0.6)
+                    }
+                    XCTAssertEqual(gear.frame.maxX + gap, labels[0].minX, accuracy: 0.6)
+                    XCTAssertEqual(gear.frame.minY, space.minY, accuracy: 0.6)
+                    XCTAssertEqual(gear.frame.maxY, space.maxY, accuracy: 0.6)
+                    XCTAssertEqual(space.minX, labels[2].minX, accuracy: 0.6)
+                    XCTAssertEqual(space.maxX, labels[3].maxX, accuracy: 0.6)
+                    XCTAssertEqual(row.leftWa.frame.midX, labels[1].midX, accuracy: 0.6)
+                    XCTAssertEqual(row.rightWa.frame.midX, labels[4].midX, accuracy: 0.6)
+                    XCTAssertTrue(root.hitTest(CGPoint(x: space.midX, y: space.midY), with: nil) === row.space)
+                }
                 let frames = root.subviews.map { $0.frame }
                 controller.viewDidLayoutSubviews()
                 XCTAssertEqual(root.subviews.map { $0.frame }, frames)
