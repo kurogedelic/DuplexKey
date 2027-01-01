@@ -28,6 +28,7 @@ final class DuplexPadView: UIView {
     var soloKey: Int? { didSet { if soloKey != oldValue { setNeedsLayout() } } }
     /// The settings button is laid over this key in the single-pad layouts.
     var settingsKeyFrame: CGRect { keyLabels.count > 18 ? keyLabels[18].frame : .zero }
+    var onSettingsRequest: (() -> Void)?
     private var rows: Int { kanaOnly && hidesBottomRow ? 3 : 4 }
     var mode = 2 { didSet { refresh() } }
     var uppercase = false { didSet { refresh() } }
