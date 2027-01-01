@@ -343,3 +343,51 @@ struct RecentChoices {
         return exact.map { $0.text } + completions.map { $0.text }
     }
 }
+
+/// Indices in the guide are center, left, up, right, down, just like a flick.
+enum ThumbInput {
+    static let rightKeys = ["あ", "い", "う", "え", "お", "ー", "ゃ", "ゅ", "ょ", "゛", "ん", "、"]
+
+    static func choices(index: Int, mode: Int, uppercase: Bool) -> [String] {
+        let vectors = [(0,0), (-1,0), (0,-1), (1,0), (0,1)]
+        return vectors.map { x, y in
+            let value = KanaGrid.token(index: index, mode: mode, dx: Double(x), dy: Double(y), radius: 0.5)
+            return uppercase && mode == 1 ? value.uppercased() : value
+        }
+    }
+
+    static func combine(row: Int, vowel: Int) -> String? {
+        guard (0...4).contains(vowel), [0,1,2,3,4,5,6,7,8,10].contains(row) else { return nil }
+        if row == 7 && (vowel == 1 || vowel == 3) { return nil }
+        if row == 10 && vowel != 0 && vowel != 4 { return nil }
+        if row == 10 && vowel == 4 { return "を" }
+        return choices(index: row, mode: 2, uppercase: false)[vowel]
+    }
+}
+
+/// Keep a pair pending until both fingers lift. Cancellation discards both halves.
+final class ThumbChord {
+    let first: DuplexStroke
+    let second: DuplexStroke
+    let output: String
+    private var lifted = Set<ObjectIdentifier>()
+    private var cancelled = false
+
+    init?(first: DuplexStroke, second: DuplexStroke, left: String, right: String) {
+        guard let row = DuplexKeyEngine.rows.firstIndex(where: { String($0.prefix(1)) == left }),
+              let vowel = ThumbInput.rightKeys.firstIndex(of: right),
+              let text = ThumbInput.combine(row: row, vowel: vowel) else { return nil }
+        self.first = first
+        self.second = second
+        output = text
+    }
+
+    func finish(_ stroke: DuplexStroke, cancel: Bool) -> Bool {
+        cancelled = cancelled || cancel
+        lifted.insert(ObjectIdentifier(stroke))
+        guard lifted.count == 2 else { return false }
+        first.token = cancelled ? "" : output
+        second.token = ""
+        return true
+    }
+}

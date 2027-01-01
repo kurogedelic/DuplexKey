@@ -17,6 +17,9 @@ final class DuplexPadView: UIView {
     weak var delegate: DuplexPadViewDelegate?
     var flickRadius: Double = DuplexKeyEngine.defaultFlickRadius
 
+    var vowelPad = false { didSet { if oldValue != vowelPad { refresh() } } }
+    private var guideTasks: [Int: Task<Void, Never>] = [:]
+    private var guides: [Int: FlickGuide] = [:]
     var onLayoutRequest: (() -> Void)?
     var kanaOnly = false { didSet { if kanaOnly != oldValue { setNeedsLayout() } } }
     var mode = 2 { didSet { refresh() } }
@@ -35,11 +38,13 @@ final class DuplexPadView: UIView {
     }
 
     private func token(_ i: Int, dx: Double = 0, dy: Double = 0) -> String {
+        if vowelPad && i < 12 { return ThumbInput.rightKeys[i] }
         let value = KanaGrid.token(index: i, mode: mode, dx: dx, dy: dy, radius: flickRadius)
         return uppercase && mode == 1 && i < 12 ? value.uppercased() : value
     }
 
     private func title(_ i: Int) -> String {
+        if vowelPad && i < 12 { return i == 9 ? "小゛゜" : ThumbInput.rightKeys[i] }
         if i >= 15 { return KanaGrid.modes[i - 15] }
         if i == 12 { return "⌫" }
         if i == 13 { return composing ? "変換" : "空白" }
@@ -150,6 +155,24 @@ final class DuplexPadView: UIView {
             activeTouches[ObjectIdentifier(touch)] = active
             applyActiveAppearance(at: keyIndex, displayText: keyIndex < 12 ? token : title(keyIndex))
             delegate?.padView(self, didBegin: stroke)
+            scheduleGuide(for: active, id: ObjectIdentifier(touch))
+        }
+    }
+
+    private func scheduleGuide(for active: ActiveTouch, id: ObjectIdentifier) {
+        let i = active.keyIndex
+        guard !vowelPad, i < 12 else { return }
+        let choices = ThumbInput.choices(index: i, mode: mode, uppercase: uppercase)
+        guard Set(choices).count > 1 else { return }
+        guideTasks[i] = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 270_000_000)
+            guard !Task.isCancelled, let self, self.activeTouches[id]?.stroke === active.stroke,
+                  let host = self.superview else { return }
+            let guide = FlickGuide(frame: .zero)
+            self.guides[i] = guide
+            host.addSubview(guide)
+            let key = self.convert(self.keyLabels[i].frame, to: host)
+            guide.show(choices, key: key, area: host.bounds.insetBy(dx: 3, dy: 3))
         }
     }
 
@@ -183,11 +206,17 @@ final class DuplexPadView: UIView {
     }
 
     private func updateStroke(for active: ActiveTouch, at point: CGPoint) {
-        guard active.keyIndex < 12 else { return }
+        guard active.keyIndex < 12, !vowelPad else { return }
         let delta = CGPoint(x: point.x - active.startPoint.x, y: point.y - active.startPoint.y)
         active.stroke.token = token(active.keyIndex, dx: Double(delta.x), dy: Double(delta.y))
         let i = active.keyIndex
-        if hypot(delta.x, delta.y) >= CGFloat(flickRadius) && active.stroke.token != token(i) {
+        let outside = hypot(delta.x, delta.y) >= CGFloat(flickRadius)
+        if outside { guideTasks.removeValue(forKey: i)?.cancel() }
+        if let guide = guides[i] {
+            guide.highlight(active.stroke.token)
+            return
+        }
+        if outside && active.stroke.token != token(i) {
             let bubble = bubbles[i] ?? FlickBubble()
             if bubble.superview == nil {
                 bubbles[i] = bubble
@@ -217,6 +246,8 @@ final class DuplexPadView: UIView {
     }
 
     private func restoreKeyAppearance(at index: Int) {
+        guideTasks.removeValue(forKey: index)?.cancel()
+        guides.removeValue(forKey: index)?.removeFromSuperview()
         bubbles.removeValue(forKey: index)?.removeFromSuperview()
         let label = keyLabels[index]
         let normal = index != mode + 15
@@ -230,7 +261,7 @@ final class DuplexPadView: UIView {
         case 12: symbol = "delete.left"; label.accessibilityLabel = "削除"
         case 14 where !composing: symbol = "return"
         case 18: symbol = "face.smiling.inverse"; label.accessibilityLabel = "絵文字"
-        case 10 where mode == 2:
+        case 10 where mode == 2 && !vowelPad:
             let dash = UIView()
             dash.tag = 101
             dash.backgroundColor = .label
@@ -293,5 +324,44 @@ private final class FlickBubble: UIView {
         text.frame = bounds
         text.font = .systemFont(ofSize: min(32, size * 0.46))
         text.text = value
+    }
+}
+
+/// Visual only: the originating touch stays captured by the pad until release.
+private final class FlickGuide: UIView {
+    private var labels: [UILabel] = []
+
+    func show(_ choices: [String], key: CGRect, area: CGRect) {
+        isUserInteractionEnabled = false
+        let side = min(49, max(34, key.height), area.width / 3, area.height / 3)
+        let length = side * 3
+        frame = CGRect(x: min(max(area.minX, key.midX - length / 2), area.maxX - length),
+                       y: min(max(area.minY, key.midY - length / 2), area.maxY - length),
+                       width: length, height: length)
+        let cells = [4, 3, 1, 5, 7]
+        for (i, choice) in choices.enumerated() where i == 0 || choice != choices[0] {
+            let cell = cells[i]
+            let label = UILabel(frame: CGRect(x: CGFloat(cell % 3) * side, y: CGFloat(cell / 3) * side,
+                                              width: side, height: side).insetBy(dx: 0.75, dy: 0.75))
+            label.layer.cornerRadius = 9
+            label.clipsToBounds = true
+            label.textAlignment = .center
+            label.text = choice
+            label.font = .systemFont(ofSize: side * 0.56, weight: .medium)
+            labels.append(label)
+            addSubview(label)
+        }
+        layer.shadowOpacity = 0.28
+        layer.shadowRadius = 6
+        layer.shadowOffset = CGSize(width: 0, height: 3)
+        highlight(choices[0])
+    }
+
+    func highlight(_ value: String) {
+        for label in labels {
+            let selected = label.text == value
+            label.backgroundColor = selected ? .systemBlue : .secondarySystemBackground
+            label.textColor = selected ? .white : .label
+        }
     }
 }

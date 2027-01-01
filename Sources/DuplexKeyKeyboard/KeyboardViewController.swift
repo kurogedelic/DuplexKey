@@ -18,6 +18,12 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     private let spaceKey = UIButton(type: .system)
     private let deleteKey = UIButton(type: .system)
     private let returnKey = UIButton(type: .system)
+    private var split: Bool { layout == 1 || layout == 4 }
+    private let backward = UIButton(type: .system)
+    private let forward = UIButton(type: .system)
+    private var repeatTask: Task<Void, Never>?
+    private var unpaired: [(stroke: DuplexStroke, left: Bool)] = []
+    private var pairs: [ObjectIdentifier: ThumbChord] = [:]
     private var recent = RecentChoices()
     private struct LastConversion {
         let document: UUID
@@ -63,7 +69,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        if let saved = UserDefaults.standard.object(forKey: "layout") as? Int, (0...3).contains(saved) { layout = saved }
+        if let saved = UserDefaults.standard.object(forKey: "layout") as? Int, (0...4).contains(saved) { layout = saved }
         view.backgroundColor = UIColor { traits in
             traits.userInterfaceStyle == .dark ? UIColor(white: 32 / 255.0, alpha: 1)
                 : UIColor(red: 0.82, green: 0.84, blue: 0.87, alpha: 1)
@@ -107,7 +113,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        if let saved = UserDefaults.standard.object(forKey: "layout") as? Int, (0...3).contains(saved) {
+        if let saved = UserDefaults.standard.object(forKey: "layout") as? Int, (0...4).contains(saved) {
             layout = saved
         }
         view.setNeedsLayout()
@@ -128,8 +134,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         toolbar.axis = .horizontal
         toolbar.distribution = .fillEqually
         view.addSubview(toolbar)
-        for (button, label, token) in [(undoKey, "読みへ戻す", "undo"), (deleteKey, "削除", "⌫"),
-                                       (spaceKey, "空白", " "), (returnKey, "改行", "\n")] {
+        for (button, label, token) in [(undoKey, "読みへ戻す", "undo"), (spaceKey, "空白", " ")] {
             button.accessibilityLabel = label
             button.tintColor = .label
             button.addAction(UIAction { [weak self] _ in
@@ -142,6 +147,20 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         }
         undoKey.setImage(UIImage(systemName: "arrow.uturn.backward"), for: .normal)
         deleteKey.setImage(UIImage(systemName: "delete.left"), for: .normal)
+        backward.setImage(UIImage(systemName: "chevron.left"), for: .normal)
+        forward.setImage(UIImage(systemName: "chevron.right"), for: .normal)
+        for (button, title) in [(deleteKey, "削除"), (returnKey, "確定"), (backward, "カーソルを左へ"), (forward, "カーソルを右へ")] {
+            button.accessibilityLabel = title
+            button.tintColor = .label
+            button.setTitleColor(.label, for: .normal)
+            button.titleLabel?.font = .systemFont(ofSize: 15)
+            button.titleLabel?.adjustsFontSizeToFitWidth = true
+            button.layer.cornerRadius = 10
+            button.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.23, alpha: 1) : UIColor(white: 0.74, alpha: 1) }
+            view.addSubview(button)
+            button.addTarget(self, action: #selector(sideDown(_:)), for: .touchDown)
+            button.addTarget(self, action: #selector(sideUp), for: [.touchUpInside, .touchUpOutside, .touchCancel, .touchDragExit])
+        }
         for direction: UISwipeGestureRecognizer.Direction in [.left, .right, .up, .down] {
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipeToolbar(_:)))
             swipe.direction = direction
@@ -151,6 +170,32 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         updateToolbar()
     }
 
+    @objc private func sideDown(_ button: UIButton) {
+        sideUp()
+        tick()
+        let token = button === deleteKey ? "⌫" : button === returnKey ? "\n" : button === backward ? "cursorLeft" : "cursorRight"
+        enqueueControl(token)
+        guard button !== returnKey else { return }
+        repeatTask = Task { @MainActor [weak self, weak button] in
+            try? await Task.sleep(nanoseconds: 410_000_000)
+            while !Task.isCancelled, button?.isTracking == true {
+                self?.enqueueControl(token)
+                try? await Task.sleep(nanoseconds: 95_000_000)
+            }
+        }
+    }
+
+    @objc private func sideUp() {
+        repeatTask?.cancel()
+        repeatTask = nil
+    }
+
+    private func enqueueControl(_ token: String) {
+        let stroke = DuplexStroke(token: token)
+        stream.begin(stroke)
+        drain(stroke, cancel: false)
+    }
+
     private func updateToolbar() {
         let composing = !reading.isEmpty
         spaceKey.setTitle(composing ? "変換" : "空白", for: .normal)
@@ -158,10 +203,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         spaceKey.accessibilityLabel = spaceKey.currentTitle
         returnKey.accessibilityLabel = returnKey.currentTitle
         undoKey.isEnabled = composing || lastConversion != nil
-        if deleteKey.isHidden != (layout != 1) {
-            deleteKey.isHidden = layout != 1
-            returnKey.isHidden = layout != 1
-        }
+
     }
 
     @objc private func swipeToolbar(_ sender: UISwipeGestureRecognizer) {
@@ -223,14 +265,16 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         choosingLayout = true
         strip.arrangedSubviews.forEach { $0.removeFromSuperview() }
         bar.contentOffset = .zero
-        for (index, title) in ["標準", "両手", "右手", "左手"].enumerated() {
+        for (index, title) in [(0,"標準"), (1,"両手"), (4,"同時"), (2,"右手"), (3,"左手")] {
             var config = UIButton.Configuration.plain()
             config.title = title
             config.baseForegroundColor = layout == index ? .systemBlue : .label
             let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
                 guard let self else { return }
+                self.left.cancelAllTouches()
+                self.right.cancelAllTouches()
                 self.layout = index
-                if index == 1 {
+                if index == 1 || index == 4 {
                     for pad in [self.left, self.right] { pad.mode = 2; pad.uppercase = false }
                 }
                 UserDefaults.standard.set(index, forKey: "layout")
@@ -288,14 +332,24 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         layoutButton.frame = CGRect(x: frame.maxX - 68, y: frame.maxY - footer, width: 52, height: footer)
         let start = globe.isHidden ? frame.minX + 6 : globe.frame.maxX
         toolbar.frame = CGRect(x: start, y: frame.maxY - footer, width: max(0, layoutButton.frame.minX - start), height: footer)
-        for pad in [left, right] { pad.kanaOnly = layout == 1 }
-        if deleteKey.isHidden != (layout != 1) { updateToolbar() }
+        for pad in [left, right] { pad.kanaOnly = split }
+        right.vowelPad = layout == 4
         let inset = w * 14 / 1206
-        let area = CGRect(x: frame.minX + inset, y: frame.minY + h, width: w - 2 * inset,
+        var area = CGRect(x: frame.minX + inset, y: frame.minY + h, width: w - 2 * inset,
                           height: max(0, frame.height - h - footer - 3.5))
         left.isHidden = layout == 0 || layout == 2
         right.isHidden = layout == 3
-        let width = layout == 1 ? min(400, (area.width - 6) / 2) : min(340, area.width * 0.84)
+        for key in [deleteKey, returnKey, backward, forward] { key.isHidden = !split }
+        if split {
+            let rail = min(62, max(42, area.width * 0.115))
+            let half = area.height / 2
+            for (key, x, y) in [(deleteKey, area.minX, area.minY), (returnKey, area.maxX - rail, area.minY),
+                                 (backward, area.minX, area.minY + half), (forward, area.maxX - rail, area.minY + half)] {
+                key.frame = CGRect(x: x, y: y, width: rail, height: half).insetBy(dx: 1.5, dy: 3.5)
+            }
+            area = area.insetBy(dx: rail, dy: 0)
+        }
+        let width = split ? min(400, (area.width - 6) / 2) : min(340, area.width * 0.84)
         left.frame = CGRect(origin: area.origin, size: CGSize(width: width, height: area.height))
         right.frame = layout == 0 ? area : CGRect(x: area.maxX - width, y: area.minY, width: width, height: area.height)
     }
@@ -309,6 +363,9 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         recent = RecentChoices()
         followUps = []
         showCandidates()
+        sideUp()
+        unpaired.removeAll()
+        pairs.removeAll()
         super.viewWillDisappear(animated)
     }
 
@@ -478,9 +535,35 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     func padView(_ padView: DuplexPadView, didBegin stroke: DuplexStroke) {
         tick()
         stream.begin(stroke)
+        guard layout == 4 else { return }
+        let isLeft = padView === left
+        if let index = unpaired.lastIndex(where: { $0.left != isLeft }) {
+            let other = unpaired[index].stroke
+            if let pair = ThumbChord(first: other, second: stroke,
+                                     left: isLeft ? stroke.token : other.token,
+                                     right: isLeft ? other.token : stroke.token) {
+                unpaired.remove(at: index)
+                pairs[ObjectIdentifier(other)] = pair
+                pairs[ObjectIdentifier(stroke)] = pair
+                return
+            }
+        }
+        unpaired.append((stroke, isLeft))
     }
     func padView(_ padView: DuplexPadView, didUpdate stroke: DuplexStroke) {}
     func padView(_ padView: DuplexPadView, didFinish stroke: DuplexStroke, cancel: Bool) {
+        unpaired.removeAll { $0.stroke === stroke }
+        if let pair = pairs.removeValue(forKey: ObjectIdentifier(stroke)) {
+            if pair.finish(stroke, cancel: cancel) {
+                drain(pair.first, cancel: false)
+                drain(pair.second, cancel: false)
+            }
+        } else {
+            drain(stroke, cancel: cancel)
+        }
+    }
+
+    private func drain(_ stroke: DuplexStroke, cancel: Bool) {
         let tokens = stream.finish(stroke, cancel: cancel)
         if stream.pending.isEmpty { stream.reset() }
         for token in tokens { handle(token) }
@@ -490,7 +573,12 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         if !followUps.isEmpty { followUps = []; showCandidates() }
         if lastConversion != nil { lastConversion = nil; updateToolbar() }
         if choosingLayout { showCandidates() }
-        if let mode = KanaGrid.modes.firstIndex(of: token) {
+        if token == "cursorLeft" || token == "cursorRight" {
+            commit()
+            lastConversion = nil
+            updateToolbar()
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: token == "cursorLeft" ? -1 : 1)
+        } else if let mode = KanaGrid.modes.firstIndex(of: token) {
             commit()
             for pad in [left, right] { pad.uppercase = false; pad.mode = mode }
         } else if token == "⇧" {
