@@ -22,6 +22,14 @@ final class DuplexPadView: UIView {
     private var guides: [Int: FlickGuide] = [:]
     var onLayoutRequest: (() -> Void)?
     var kanaOnly = false { didSet { if kanaOnly != oldValue { setNeedsLayout() } } }
+    /// Split layouts move ゛, わ and 、。?! to the shared bottom row.
+    var hidesBottomRow = false { didSet { if hidesBottomRow != oldValue { setNeedsLayout() } } }
+    /// Shows only one kana key, used by the shared bottom row (わ, 、。?!).
+    var soloKey: Int? { didSet { if soloKey != oldValue { setNeedsLayout() } } }
+    /// The settings button is laid over this key in the single-pad layouts.
+    var settingsKeyFrame: CGRect { keyLabels.count > 18 ? keyLabels[18].frame : .zero }
+    var onSettingsRequest: (() -> Void)?
+    private var rows: Int { kanaOnly && hidesBottomRow ? 3 : 4 }
     var mode = 2 { didSet { refresh() } }
     var uppercase = false { didSet { refresh() } }
     var composing = false { didSet { refresh() } }
@@ -45,6 +53,7 @@ final class DuplexPadView: UIView {
 
     private func title(_ i: Int) -> String {
         if vowelPad && i < 12 { return i == 9 ? "小゛゜" : ThumbInput.rightKeys[i] }
+        if i == 18 { return "設定" }
         if i >= 15 { return KanaGrid.modes[i - 15] }
         if i == 12 { return "⌫" }
         if i == 13 { return composing ? "変換" : "空白" }
@@ -102,19 +111,33 @@ final class DuplexPadView: UIView {
 
     override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         if gestureRecognizer is UILongPressGestureRecognizer {
-            return keyIndex(at: gestureRecognizer.location(in: self)) == 17
+            let key = keyIndex(at: gestureRecognizer.location(in: self))
+            return key == 17 || key == 18
         }
         return super.gestureRecognizerShouldBegin(gestureRecognizer)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        if let solo = soloKey {
+            for (i, label) in keyLabels.enumerated() { label.isHidden = i != solo }
+            let label = keyLabels[solo]
+            label.frame = bounds.insetBy(dx: bounds.width < 52 ? 1.5 : 3, dy: bounds.height < 45 ? 2 : 3.5)
+            let size = solo == 11 ? min(15.5, bounds.width * 0.245, bounds.height * 0.34)
+                : min(23, bounds.width * 0.5, bounds.height * 0.395)
+            label.font = .systemFont(ofSize: max(12, size))
+            if let dash = label.viewWithTag(101) {
+                dash.frame = CGRect(x: label.bounds.midX + 2.5, y: label.bounds.midY + size * 0.56,
+                                    width: size * 0.51, height: 1.2)
+            }
+            return
+        }
         let columns = kanaOnly ? 3 : 5
         let w = bounds.width / CGFloat(columns)
-        let h = bounds.height / 4
+        let h = bounds.height / CGFloat(rows)
         guard w > 0, h > 0 else { return }
         for (i, label) in keyLabels.enumerated() {
-            label.isHidden = kanaOnly && i >= 12
+            label.isHidden = (kanaOnly && i >= 12) || (kanaOnly && hidesBottomRow && (9...11).contains(i))
             if label.isHidden { continue }
             let slot = kanaOnly ? i : KanaGrid.slots[i]
             label.frame = CGRect(x: CGFloat(slot % columns) * w, y: CGFloat(slot / columns) * h,
@@ -147,6 +170,10 @@ final class DuplexPadView: UIView {
             let point = touch.location(in: self)
             guard let keyIndex = keyIndex(at: point) else { continue }
             if activeTouches.values.contains(where: { $0.keyIndex == keyIndex }) {
+                continue
+            }
+            if keyIndex == 18 && !kanaOnly {
+                onSettingsRequest?()
                 continue
             }
             let token = self.token(keyIndex)
@@ -231,9 +258,12 @@ final class DuplexPadView: UIView {
 
     private func keyIndex(at point: CGPoint) -> Int? {
         guard bounds.contains(point) else { return nil }
+        if let solo = soloKey { return solo }
         let columns = kanaOnly ? 3 : 5
-        let slot = Int(point.y * 4 / bounds.height) * columns + Int(point.x * CGFloat(columns) / bounds.width)
-        return KanaGrid.key(at: slot, kanaOnly: kanaOnly)
+        let slot = Int(point.y * CGFloat(rows) / bounds.height) * columns + Int(point.x * CGFloat(columns) / bounds.width)
+        guard let key = KanaGrid.key(at: slot, kanaOnly: kanaOnly) else { return nil }
+        if kanaOnly && hidesBottomRow && (9...11).contains(key) { return nil }
+        return key
     }
 
     private func applyActiveAppearance(at index: Int, displayText: String) {
@@ -260,7 +290,7 @@ final class DuplexPadView: UIView {
         switch index {
         case 12: symbol = "delete.left"; label.accessibilityLabel = "削除"
         case 14 where !composing: symbol = "return"
-        case 18: symbol = "face.smiling.inverse"; label.accessibilityLabel = "絵文字"
+        case 18: symbol = "gearshape"; label.accessibilityLabel = "設定"
         case 10 where mode == 2 && !vowelPad:
             let dash = UIView()
             dash.tag = 101
@@ -363,5 +393,68 @@ private final class FlickGuide: UIView {
             label.backgroundColor = selected ? .systemBlue : .secondarySystemBackground
             label.textColor = selected ? .white : .label
         }
+    }
+}
+
+/// Shared bottom row of the split layouts: [゛] [わ] [空白/変換 ×2] [わ] [、。?!].
+/// The わ keys are single-key pads so they keep the flick, bubble and hold guide of the わ key.
+final class DuplexBottomRowView: UIView {
+    let leftWa = DuplexPadView()
+    let rightWa = DuplexPadView()
+    let leftMark = UIButton(type: .system)
+    let rightMark = DuplexPadView()
+    let space = UIButton(type: .system)
+
+    private static let keyColor = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 66 / 255.0, alpha: 1) : .white
+    }
+    private static let actionColor = UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(white: 45 / 255.0, alpha: 1)
+            : UIColor(red: 0.68, green: 0.71, blue: 0.75, alpha: 1)
+    }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isMultipleTouchEnabled = true
+        for pad in [leftWa, rightWa] {
+            pad.soloKey = 10
+            pad.mode = 2
+        }
+        rightMark.soloKey = 11
+        rightMark.mode = 2
+        for (button, title) in [(leftMark, "゛"), (space, "空白")] {
+            button.setTitle(title, for: .normal)
+            button.setTitleColor(.label, for: .normal)
+            button.accessibilityLabel = title
+            button.layer.cornerRadius = 10
+            button.layer.cornerCurve = .continuous
+            button.backgroundColor = button === space ? Self.keyColor : Self.actionColor
+            addSubview(button)
+        }
+        leftMark.backgroundColor = Self.actionColor
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func setComposing(_ composing: Bool) {
+        let title = composing ? "変換" : "空白"
+        if space.currentTitle != title {
+            space.setTitle(title, for: .normal)
+            space.accessibilityLabel = title
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let unit = bounds.width / 6
+        let h = bounds.height
+        guard unit > 0, h > 0 else { return }
+        let dx: CGFloat = unit < 52 ? 1.5 : 3
+        let dy: CGFloat = h < 45 ? 2 : 3.5
+        leftMark.frame = CGRect(x: 0, y: 0, width: unit, height: h).insetBy(dx: dx, dy: dy)
+        space.frame = CGRect(x: 2 * unit, y: 0, width: 2 * unit, height: h).insetBy(dx: dx, dy: dy)
+        let small = min(15.5, unit * 0.245, h * 0.34)
+        leftMark.titleLabel?.font = .systemFont(ofSize: max(16, small + 4))
+        space.titleLabel?.font = .systemFont(ofSize: max(12, small))
     }
 }

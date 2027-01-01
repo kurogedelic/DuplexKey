@@ -12,16 +12,15 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     private let right = DuplexPadView()
     private let globe = UIButton(type: .system)
     private var shortcuts: [String: [String]] = [:]
-    private var choosingLayout = false
-    private let toolbar = UIStackView()
-    private let undoKey = UIButton(type: .system)
-    private let spaceKey = UIButton(type: .system)
+    private let bottomRow = DuplexBottomRowView()
+    private let settingsButton = UIButton(type: .system)
     private let deleteKey = UIButton(type: .system)
     private let returnKey = UIButton(type: .system)
     private var split: Bool { layout == 1 || layout == 4 }
     private let backward = UIButton(type: .system)
     private let forward = UIButton(type: .system)
     private var repeatTask: Task<Void, Never>?
+    private var repeatingControl = false
     private var unpaired: [(stroke: DuplexStroke, left: Bool)] = []
     private var pairs: [ObjectIdentifier: ThumbChord] = [:]
     private var recent = RecentChoices()
@@ -41,7 +40,6 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     private var current = LiveClause()
     private var reading: String { current.kana }
     private var prefix: String { previous.map { $0.visible }.joined() }
-    private let layoutButton = UIButton(type: .system)
     private let feedback = UIImpactFeedbackGenerator(style: .light)
     private var clicks = UserDefaults.standard.object(forKey: "clicks") as? Bool ?? true
     private var vibration = UserDefaults.standard.object(forKey: "vibration") as? Bool ?? true
@@ -88,14 +86,18 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
         globe.tintColor = .label
         view.addSubview(globe)
-        layoutButton.setImage(UIImage(systemName: "keyboard"), for: .normal)
-        layoutButton.tintColor = .secondaryLabel
-        layoutButton.accessibilityLabel = "配列・両手・音と振動"
-        layoutButton.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            if self.choosingLayout { self.convertOrRefresh() } else { self.showLayouts() }
-        }, for: .touchUpInside)
-        view.addSubview(layoutButton)
+        settingsButton.setImage(UIImage(systemName: "gearshape"), for: .normal)
+        settingsButton.tintColor = .label
+        settingsButton.accessibilityLabel = "設定"
+        settingsButton.showsMenuAsPrimaryAction = true
+        settingsButton.menu = UIMenu(children: [
+            UIDeferredMenuElement.uncached { [weak self] completion in
+                completion(self?.settingsElements() ?? [])
+            }
+        ])
+        settingsButton.layer.cornerRadius = 10
+        settingsButton.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.23, alpha: 1) : UIColor(white: 0.74, alpha: 1) }
+        view.addSubview(settingsButton)
         setupToolbar()
         view.addSubview(bar)
         bar.showsHorizontalScrollIndicator = false
@@ -131,21 +133,21 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     }
 
     private func setupToolbar() {
-        toolbar.axis = .horizontal
-        toolbar.distribution = .fillEqually
-        view.addSubview(toolbar)
-        for (button, label, token) in [(undoKey, "読みへ戻す", "undo"), (spaceKey, "空白", " ")] {
-            button.accessibilityLabel = label
-            button.tintColor = .label
+        for pad in [bottomRow.leftWa, bottomRow.rightWa, bottomRow.rightMark] {
+            pad.delegate = self
+            view.addSubview(pad)
+        }
+        for pad in [left, right] {
+            pad.onSettingsRequest = { [weak self] in self?.showLayouts() }
+        }
+        view.addSubview(bottomRow)
+        for (button, token) in [(bottomRow.leftMark, "゛"), (bottomRow.space, " ")] {
             button.addAction(UIAction { [weak self] _ in
                 guard let self else { return }
                 self.tick()
-                if token == "undo" { self.restoreReading() }
-                else { self.handle(token) }
+                self.enqueueControl(token)
             }, for: .touchUpInside)
-            toolbar.addArrangedSubview(button)
         }
-        undoKey.setImage(UIImage(systemName: "arrow.uturn.backward"), for: .normal)
         deleteKey.setImage(UIImage(systemName: "delete.left"), for: .normal)
         backward.setImage(UIImage(systemName: "chevron.left"), for: .normal)
         forward.setImage(UIImage(systemName: "chevron.right"), for: .normal)
@@ -165,7 +167,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swipeToolbar(_:)))
             swipe.direction = direction
             swipe.delaysTouchesEnded = true
-            toolbar.addGestureRecognizer(swipe)
+            bar.addGestureRecognizer(swipe)
         }
         updateToolbar()
     }
@@ -179,7 +181,9 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         repeatTask = Task { @MainActor [weak self, weak button] in
             try? await Task.sleep(nanoseconds: 410_000_000)
             while !Task.isCancelled, button?.isTracking == true {
+                self?.repeatingControl = true
                 self?.enqueueControl(token)
+                self?.repeatingControl = false
                 try? await Task.sleep(nanoseconds: 95_000_000)
             }
         }
@@ -198,11 +202,9 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     private func updateToolbar() {
         let composing = !reading.isEmpty
-        spaceKey.setTitle(composing ? "変換" : "空白", for: .normal)
         returnKey.setTitle(composing ? "確定" : "改行", for: .normal)
-        spaceKey.accessibilityLabel = spaceKey.currentTitle
         returnKey.accessibilityLabel = returnKey.currentTitle
-        undoKey.isEnabled = composing || lastConversion != nil
+        bottomRow.setComposing(composing)
 
     }
 
@@ -256,61 +258,84 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     }
 
     private var preferredHeight: CGFloat {
-        if UIDevice.current.userInterfaceIdiom == .pad { return 354 }
-        return (traitCollection.verticalSizeClass == .compact ? 208 : 278) + 44
+        if UIDevice.current.userInterfaceIdiom == .pad { return 310 }
+        return traitCollection.verticalSizeClass == .compact ? 208 : 278
     }
 
     private func showLayouts() {
-        search?.cancel()
-        choosingLayout = true
+        // A menu cannot be opened programmatically, so show the same choices in the candidate strip.
         strip.arrangedSubviews.forEach { $0.removeFromSuperview() }
         bar.contentOffset = .zero
-        for (index, title) in [(0,"標準"), (1,"両手"), (4,"同時"), (2,"右手"), (3,"左手")] {
+        for (index, title) in [(0, "標準"), (1, "両手"), (4, "同時"), (2, "右手"), (3, "左手")] {
             var config = UIButton.Configuration.plain()
             config.title = title
             config.baseForegroundColor = layout == index ? .systemBlue : .label
-            let button = UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
-                guard let self else { return }
-                self.left.cancelAllTouches()
-                self.right.cancelAllTouches()
-                self.layout = index
-                if index == 1 || index == 4 {
-                    for pad in [self.left, self.right] { pad.mode = 2; pad.uppercase = false }
-                }
-                UserDefaults.standard.set(index, forKey: "layout")
-                self.view.setNeedsLayout()
-                if self.reading.isEmpty { self.showCandidates() } else { self.convertOrRefresh() }
-            })
-            strip.addArrangedSubview(button)
+            strip.addArrangedSubview(UIButton(configuration: config, primaryAction: UIAction { [weak self] _ in
+                self?.selectLayout(index)
+            }))
         }
-        for sound in [true, false] {
-            let button = UIButton(type: .system)
-            let enabled = sound ? clicks : vibration && hasFullAccess
-            button.tintColor = enabled ? .systemBlue : .secondaryLabel
-            button.setImage(UIImage(systemName: sound ? "speaker.wave.2" : "iphone.radiowaves.left.and.right"), for: .normal)
-            button.accessibilityLabel = sound ? "打鍵音" : "振動"
-            button.widthAnchor.constraint(equalToConstant: 44).isActive = true
-            button.addAction(UIAction { [weak self] _ in
-                guard let self else { return }
-                if sound { self.clicks.toggle() }
-                else if self.hasFullAccess { self.vibration.toggle() }
-                else {
-                    let hint = UILabel()
-                    hint.text = "振動には設定でフルアクセスを許可"
-                    hint.textColor = .secondaryLabel
-                    hint.font = .systemFont(ofSize: 15)
-                    self.strip.arrangedSubviews.forEach { $0.removeFromSuperview() }
-                    self.strip.addArrangedSubview(hint)
-                    self.bar.contentOffset = .zero
-                    return
-                }
-                UserDefaults.standard.set(self.clicks, forKey: "clicks")
-                UserDefaults.standard.set(self.vibration, forKey: "vibration")
-                self.showLayouts()
-                self.tick()
-            }, for: .touchUpInside)
-            strip.addArrangedSubview(button)
+        strip.addArrangedSubview(UIButton(configuration: {
+            var config = UIButton.Configuration.plain()
+            config.title = "閉じる"
+            return config
+        }(), primaryAction: UIAction { [weak self] _ in
+            guard let self else { return }
+            if self.reading.isEmpty { self.showCandidates() } else { self.convertOrRefresh() }
+        }))
+    }
+
+    private func settingsElements() -> [UIMenuElement] {
+        let layouts = [(0, "標準"), (1, "両手"), (4, "同時"), (2, "右手"), (3, "左手")].map { index, title in
+            UIAction(title: title, state: layout == index ? .on : .off) { [weak self] _ in
+                self?.selectLayout(index)
+            }
         }
+        var items: [UIMenuElement] = [UIMenu(title: "配列", options: .displayInline, children: layouts)]
+        let modes = [("☆123", 0), ("ABC", 1), ("あいう", 2), ("絵文字", 3)].map { title, mode in
+            UIAction(title: title, state: !split && right.mode == mode ? .on : .off) { [weak self] _ in
+                guard let self else { return }
+                if self.split { self.selectLayout(0) }
+                self.commit()
+                for pad in [self.left, self.right] { pad.uppercase = false; pad.mode = mode }
+            }
+        }
+        items.append(UIMenu(title: "文字種", options: .displayInline, children: modes))
+        items.append(UIAction(title: "読みへ戻す", image: UIImage(systemName: "arrow.uturn.backward"),
+                              attributes: reading.isEmpty && lastConversion == nil ? .disabled : []) { [weak self] _ in
+            self?.restoreReading()
+        })
+        items.append(UIAction(title: "打鍵音", image: UIImage(systemName: "speaker.wave.2"),
+                              state: clicks ? .on : .off) { [weak self] _ in
+            guard let self else { return }
+            self.clicks.toggle()
+            UserDefaults.standard.set(self.clicks, forKey: "clicks")
+            self.tick()
+        })
+        items.append(UIAction(title: hasFullAccess ? "振動" : "振動（フルアクセスが必要）",
+                              image: UIImage(systemName: "iphone.radiowaves.left.and.right"),
+                              attributes: hasFullAccess ? [] : .disabled,
+                              state: vibration && hasFullAccess ? .on : .off) { [weak self] _ in
+            guard let self else { return }
+            self.vibration.toggle()
+            UserDefaults.standard.set(self.vibration, forKey: "vibration")
+            self.tick()
+        })
+        return items
+    }
+
+    private func selectLayout(_ index: Int) {
+        left.cancelAllTouches()
+        right.cancelAllTouches()
+        bottomRow.leftWa.cancelAllTouches()
+        bottomRow.rightWa.cancelAllTouches()
+        bottomRow.rightMark.cancelAllTouches()
+        layout = index
+        if index == 1 || index == 4 {
+            for pad in [left, right] { pad.mode = 2; pad.uppercase = false }
+        }
+        UserDefaults.standard.set(index, forKey: "layout")
+        view.setNeedsLayout()
+        if reading.isEmpty { showCandidates() } else { convertOrRefresh() }
     }
 
     private func convertOrRefresh() {
@@ -324,39 +349,67 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         let w = frame.width
         guard w > 0 else { return }
         globe.isHidden = !needsInputModeSwitchKey
-        let footer: CGFloat = 44
-        let top: CGFloat = frame.height - footer < 220 ? 4 : 7
-        let h: CGFloat = (frame.height - footer < 220 ? 36 : 51.5) + top
-        globe.frame = CGRect(x: frame.minX + 16, y: frame.maxY - footer, width: 52, height: footer)
-        bar.frame = CGRect(x: frame.minX + 5, y: frame.minY + top, width: max(0, w - 10), height: h - top)
-        layoutButton.frame = CGRect(x: frame.maxX - 68, y: frame.maxY - footer, width: 52, height: footer)
-        let start = globe.isHidden ? frame.minX + 6 : globe.frame.maxX
-        toolbar.frame = CGRect(x: start, y: frame.maxY - footer, width: max(0, layoutButton.frame.minX - start), height: footer)
-        for pad in [left, right] { pad.kanaOnly = split }
+        let top: CGFloat = frame.height < 220 ? 4 : 7
+        let h: CGFloat = (frame.height < 220 ? 36 : 51.5) + top
+        // The globe sits at the left of the candidate strip only where iOS requires it.
+        let globeWidth: CGFloat = globe.isHidden ? 0 : 44
+        globe.frame = CGRect(x: frame.minX + 4, y: frame.minY + top, width: globeWidth, height: h - top)
+        bar.frame = CGRect(x: frame.minX + 5 + globeWidth, y: frame.minY + top,
+                           width: max(0, w - 10 - globeWidth), height: h - top)
+        for pad in [left, right] {
+            pad.kanaOnly = split
+            pad.hidesBottomRow = split
+        }
+        bottomRow.isHidden = !split
+        bottomRow.leftWa.isHidden = !split
+        bottomRow.rightWa.isHidden = !split
+        bottomRow.rightMark.isHidden = !split
         right.vowelPad = layout == 4
         let inset = w * 14 / 1206
         var area = CGRect(x: frame.minX + inset, y: frame.minY + h, width: w - 2 * inset,
-                          height: max(0, frame.height - h - footer - 3.5))
+                          height: max(0, frame.height - h - 3.5))
         left.isHidden = layout == 0 || layout == 2
         right.isHidden = layout == 3
         for key in [deleteKey, returnKey, backward, forward] { key.isHidden = !split }
         if split {
             let rail = min(62, max(42, area.width * 0.115))
             let half = area.height / 2
-            for (key, x, y) in [(deleteKey, area.minX, area.minY), (returnKey, area.maxX - rail, area.minY),
-                                 (backward, area.minX, area.minY + half), (forward, area.maxX - rail, area.minY + half)] {
+            for (key, x, y) in [(backward, area.minX, area.minY), (deleteKey, area.maxX - rail, area.minY),
+                                 (forward, area.minX, area.minY + half), (returnKey, area.maxX - rail, area.minY + half)] {
                 key.frame = CGRect(x: x, y: y, width: rail, height: half).insetBy(dx: 1.5, dy: 3.5)
             }
             area = area.insetBy(dx: rail, dy: 0)
         }
         let width = split ? min(400, (area.width - 6) / 2) : min(340, area.width * 0.84)
-        left.frame = CGRect(origin: area.origin, size: CGSize(width: width, height: area.height))
-        right.frame = layout == 0 ? area : CGRect(x: area.maxX - width, y: area.minY, width: width, height: area.height)
+        if split {
+            let rowHeight = area.height / 4
+            let padsHeight = area.height - rowHeight
+            left.frame = CGRect(x: area.minX, y: area.minY, width: width, height: padsHeight)
+            right.frame = CGRect(x: area.maxX - width, y: area.minY, width: width, height: padsHeight)
+            let rowY = area.minY + padsHeight
+            bottomRow.frame = CGRect(x: area.minX, y: rowY, width: area.width, height: rowHeight)
+            let unit = area.width / 6
+            for (pad, column) in [(bottomRow.leftWa, 1), (bottomRow.rightWa, 4), (bottomRow.rightMark, 5)] {
+                pad.frame = CGRect(x: area.minX + CGFloat(column) * unit, y: rowY, width: unit, height: rowHeight)
+            }
+            settingsButton.frame = CGRect(x: frame.maxX - 46, y: bar.frame.minY, width: 42, height: bar.frame.height)
+            settingsButton.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.23, alpha: 1) : UIColor(white: 0.74, alpha: 1) }
+            bar.frame.size.width = max(0, settingsButton.frame.minX - 4 - bar.frame.minX)
+        } else {
+            left.frame = CGRect(origin: area.origin, size: CGSize(width: width, height: area.height))
+            right.frame = layout == 0 ? area : CGRect(x: area.maxX - width, y: area.minY, width: width, height: area.height)
+            right.layoutIfNeeded()
+            settingsButton.frame = right.convert(right.settingsKeyFrame, to: view)
+            settingsButton.backgroundColor = .clear
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         left.cancelAllTouches()
         right.cancelAllTouches()
+        bottomRow.leftWa.cancelAllTouches()
+        bottomRow.rightWa.cancelAllTouches()
+        bottomRow.rightMark.cancelAllTouches()
         stream.reset()
         commit()
         lastConversion = nil
@@ -429,6 +482,11 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
                 after: textDocumentProxy.documentContextAfterInput, inserted: saved.visible, clause: saved)
         }
         clearState()
+        if KeyboardEditing.cursorOffsetAfterConversion(output) < 0, saved.suffix.isEmpty {
+            editingProxy = true
+            textDocumentProxy.adjustTextPosition(byCharacterOffset: -1)
+            editingProxy = false
+        }
         if let source {
             var seen = Set<String>()
             let next = converter.requestPostCompositionPredictionCandidates(leftSideCandidate: source, options: options)
@@ -442,7 +500,6 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     }
 
     private func showCandidates() {
-        choosingLayout = false
         updateToolbar()
         for pad in [left, right] where pad.composing != !reading.isEmpty {
             pad.composing = !reading.isEmpty
@@ -536,7 +593,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         tick()
         stream.begin(stroke)
         guard layout == 4 else { return }
-        let isLeft = padView === left
+        let isLeft = padView === left || padView === bottomRow.leftWa
         if let index = unpaired.lastIndex(where: { $0.left != isLeft }) {
             let other = unpaired[index].stroke
             if let pair = ThumbChord(first: other, second: stroke,
@@ -572,12 +629,18 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     private func handle(_ token: String) {
         if !followUps.isEmpty { followUps = []; showCandidates() }
         if lastConversion != nil { lastConversion = nil; updateToolbar() }
-        if choosingLayout { showCandidates() }
         if token == "cursorLeft" || token == "cursorRight" {
+            let wasComposing = !reading.isEmpty
             commit()
             lastConversion = nil
             updateToolbar()
-            textDocumentProxy.adjustTextPosition(byCharacterOffset: token == "cursorLeft" ? -1 : 1)
+            if token == "cursorRight", !repeatingControl,
+               KeyboardEditing.cursorRightInsertsSpace(composing: wasComposing,
+                                                       contextAfterInput: textDocumentProxy.documentContextAfterInput) {
+                textDocumentProxy.insertText(" ")
+            } else {
+                textDocumentProxy.adjustTextPosition(byCharacterOffset: token == "cursorLeft" ? -1 : 1)
+            }
         } else if let mode = KanaGrid.modes.firstIndex(of: token) {
             commit()
             for pad in [left, right] { pad.uppercase = false; pad.mode = mode }
