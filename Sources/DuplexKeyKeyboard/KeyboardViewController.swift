@@ -124,6 +124,12 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        // Query the extension host only after connection, never during layout.
+        let needsGlobe = needsInputModeSwitchKey
+        if needsGlobe != showsGlobe {
+            showsGlobe = needsGlobe
+            view.setNeedsLayout()
+        }
         requestSupplementaryLexicon { [weak self] lexicon in
             var entries: [String: [String]] = [:]
             for item in lexicon.entries where !item.userInput.isEmpty && !item.documentText.isEmpty
@@ -354,6 +360,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         var layout: Int
         var globe: Bool
     }
+    private var showsGlobe = true
     private var lastGeometry: Geometry?
     private static let gearFill = UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(white: 0.23, alpha: 1) : UIColor(white: 0.74, alpha: 1) }
@@ -364,7 +371,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         let frame = view.bounds.inset(by: view.safeAreaInsets)
         let w = frame.width
         guard w >= 120, frame.height >= 100 else { lastGeometry = nil; return }
-        let geometry = Geometry(frame: frame, layout: layout, globe: needsInputModeSwitchKey)
+        let geometry = Geometry(frame: frame, layout: layout, globe: showsGlobe)
         guard geometry != lastGeometry else { return }
         lastGeometry = geometry
         globe.isHidden = !geometry.globe
