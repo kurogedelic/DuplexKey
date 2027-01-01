@@ -234,4 +234,22 @@ final class DuplexKeyEngineTests: XCTestCase {
         XCTAssertEqual(stream.finish(kana), ["き", "⌫"])
         XCTAssertEqual(stream.value, "")
     }
+
+    func testCursorRightAtEndInsertsSpaceOnlyWhenNotComposing() {
+        XCTAssertTrue(KeyboardEditing.cursorRightInsertsSpace(composing: false, contextAfterInput: nil))
+        XCTAssertTrue(KeyboardEditing.cursorRightInsertsSpace(composing: false, contextAfterInput: ""))
+        XCTAssertFalse(KeyboardEditing.cursorRightInsertsSpace(composing: false, contextAfterInput: "あ"))
+        XCTAssertFalse(KeyboardEditing.cursorRightInsertsSpace(composing: false, contextAfterInput: "\n"))
+        XCTAssertFalse(KeyboardEditing.cursorRightInsertsSpace(composing: true, contextAfterInput: nil))
+        XCTAssertFalse(KeyboardEditing.cursorRightInsertsSpace(composing: true, contextAfterInput: ""))
+    }
+
+    func testPairedBracketConversionMovesCursorInside() {
+        for pair in ["（）", "「」", "『』", "()", "[]", "【】"] {
+            XCTAssertEqual(KeyboardEditing.cursorOffsetAfterConversion(pair), -1, pair)
+        }
+        for other in ["（", "）", "かっこ", "（注）", "「はい」", "", "【]", "<>"] {
+            XCTAssertEqual(KeyboardEditing.cursorOffsetAfterConversion(other), 0, other)
+        }
+    }
 }

@@ -391,3 +391,20 @@ final class ThumbChord {
         return true
     }
 }
+
+/// Pure editing decisions shared by the keyboard and the unit tests.
+enum KeyboardEditing {
+    /// Cursor-right at the end of the text inserts a space instead of moving,
+    /// but only while nothing is being composed.
+    static func cursorRightInsertsSpace(composing: Bool, contextAfterInput: String?) -> Bool {
+        !composing && (contextAfterInput ?? "").isEmpty
+    }
+
+    static let pairedBrackets: Set<String> = ["（）", "「」", "『』", "()", "[]", "【】"]
+
+    /// Characters to move the cursor back after a conversion inserts text,
+    /// so the cursor lands between a bracket pair.
+    static func cursorOffsetAfterConversion(_ text: String) -> Int {
+        pairedBrackets.contains(text) ? -1 : 0
+    }
+}
