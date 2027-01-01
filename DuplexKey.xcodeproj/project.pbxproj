@@ -20,6 +20,9 @@
 		11000000000000000000000B /* DuplexKeyEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12000000000000000000000A /* DuplexKeyEngineTests.swift */; };
 		AA0000000000000000000001 = {isa = PBXBuildFile; productRef = AA0000000000000000000002; };
 		AA0000000000000000000004 = {isa = PBXBuildFile; fileRef = AA0000000000000000000005; };
+		AB0000000000000000000001 = {isa = PBXBuildFile; fileRef = 120000000000000000000007; };
+		AB0000000000000000000002 = {isa = PBXBuildFile; fileRef = 120000000000000000000008; };
+		AB0000000000000000000003 = {isa = PBXBuildFile; productRef = AB0000000000000000000004; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -83,6 +86,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AB0000000000000000000003,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -218,6 +222,7 @@
 			dependencies = (
 			);
 			name = DuplexKeyTests;
+			packageProductDependencies = (AB0000000000000000000004,);
 			productName = DuplexKeyTests;
 			productReference = 130000000000000000000003 /* DuplexKeyTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -235,6 +240,11 @@
 			requirement = { kind = exactVersion; version = 0.7.0; };
 		};
 
+		AB0000000000000000000004 = {
+			isa = XCSwiftPackageProductDependency;
+			package = AA0000000000000000000003;
+			productName = KanaKanjiConverterModuleWithDefaultDictionary;
+		};
 /* Begin PBXProject section */
 		190000000000000000000001 /* Project object */ = {
 			isa = PBXProject;
@@ -336,6 +346,8 @@
 			files = (
 				11000000000000000000000A /* DuplexKeyEngine.swift in Sources */,
 				11000000000000000000000B /* DuplexKeyEngineTests.swift in Sources */,
+				AB0000000000000000000001,
+				AB0000000000000000000002,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
