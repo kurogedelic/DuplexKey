@@ -96,7 +96,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
             }
         ])
         settingsButton.layer.cornerRadius = 10
-        settingsButton.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.23, alpha: 1) : UIColor(white: 0.74, alpha: 1) }
+        settingsButton.backgroundColor = Self.gearFill
         view.addSubview(settingsButton)
         setupToolbar()
         view.addSubview(bar)
@@ -115,10 +115,21 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        lastGeometry = nil
         if let saved = UserDefaults.standard.object(forKey: "layout") as? Int, (0...4).contains(saved) {
             layout = saved
         }
         view.setNeedsLayout()
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Query the extension host only after connection, never during layout.
+        let needsGlobe = needsInputModeSwitchKey
+        if needsGlobe != showsGlobe {
+            showsGlobe = needsGlobe
+            view.setNeedsLayout()
+        }
         requestSupplementaryLexicon { [weak self] lexicon in
             var entries: [String: [String]] = [:]
             for item in lexicon.entries where !item.userInput.isEmpty && !item.documentText.isEmpty
@@ -323,7 +334,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         return items
     }
 
-    private func selectLayout(_ index: Int) {
+    func selectLayout(_ index: Int) {
         left.cancelAllTouches()
         right.cancelAllTouches()
         bottomRow.leftWa.cancelAllTouches()
@@ -342,20 +353,37 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         if selection == nil && !reading.isEmpty { convert() } else { showCandidates() }
     }
 
+    // The extension host can request layout repeatedly while the keyboard opens.
+    // Only write frames when one of the inputs changes.
+    private struct Geometry: Equatable {
+        var frame: CGRect
+        var layout: Int
+        var globe: Bool
+    }
+    private var showsGlobe = true
+    private var lastGeometry: Geometry?
+    private static let gearFill = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(white: 0.23, alpha: 1) : UIColor(white: 0.74, alpha: 1) }
+
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if height?.constant != preferredHeight { height?.constant = preferredHeight }
         let frame = view.bounds.inset(by: view.safeAreaInsets)
         let w = frame.width
-        guard w > 0 else { return }
-        globe.isHidden = !needsInputModeSwitchKey
+        guard w >= 120, frame.height >= 100 else { lastGeometry = nil; return }
+        let geometry = Geometry(frame: frame, layout: layout, globe: showsGlobe)
+        guard geometry != lastGeometry else { return }
+        lastGeometry = geometry
+        globe.isHidden = !geometry.globe
         let top: CGFloat = frame.height < 220 ? 4 : 7
         let h: CGFloat = (frame.height < 220 ? 36 : 51.5) + top
         // The globe sits at the left of the candidate strip only where iOS requires it.
         let globeWidth: CGFloat = globe.isHidden ? 0 : 44
         globe.frame = CGRect(x: frame.minX + 4, y: frame.minY + top, width: globeWidth, height: h - top)
-        bar.frame = CGRect(x: frame.minX + 5 + globeWidth, y: frame.minY + top,
-                           width: max(0, w - 10 - globeWidth), height: h - top)
+        let barLeft = frame.minX + 5 + globeWidth
+        let barRight = frame.maxX - (split ? 50 : 5)
+        bar.frame = CGRect(x: barLeft, y: frame.minY + top,
+                           width: max(0, barRight - barLeft), height: h - top)
         for pad in [left, right] {
             pad.kanaOnly = split
             pad.hidesBottomRow = split
@@ -393,13 +421,12 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
                 pad.frame = CGRect(x: area.minX + CGFloat(column) * unit, y: rowY, width: unit, height: rowHeight)
             }
             settingsButton.frame = CGRect(x: frame.maxX - 46, y: bar.frame.minY, width: 42, height: bar.frame.height)
-            settingsButton.backgroundColor = UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.23, alpha: 1) : UIColor(white: 0.74, alpha: 1) }
-            bar.frame.size.width = max(0, settingsButton.frame.minX - 4 - bar.frame.minX)
+            settingsButton.backgroundColor = Self.gearFill
         } else {
             left.frame = CGRect(origin: area.origin, size: CGSize(width: width, height: area.height))
             right.frame = layout == 0 ? area : CGRect(x: area.maxX - width, y: area.minY, width: width, height: area.height)
-            right.layoutIfNeeded()
-            settingsButton.frame = right.convert(right.settingsKeyFrame, to: view)
+            let visiblePad = layout == 3 ? left : right
+            settingsButton.frame = visiblePad.convert(visiblePad.settingsKeyFrame, to: view)
             settingsButton.backgroundColor = .clear
         }
     }

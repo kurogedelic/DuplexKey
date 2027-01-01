@@ -27,7 +27,11 @@ final class DuplexPadView: UIView {
     /// Shows only one kana key, used by the shared bottom row (わ, 、。?!).
     var soloKey: Int? { didSet { if soloKey != oldValue { setNeedsLayout() } } }
     /// The settings button is laid over this key in the single-pad layouts.
-    var settingsKeyFrame: CGRect { keyLabels.count > 18 ? keyLabels[18].frame : .zero }
+    var settingsKeyFrame: CGRect {
+        let w = bounds.width / 5, h = bounds.height / 4
+        return CGRect(x: 0, y: 3 * h, width: w, height: h)
+            .insetBy(dx: w < 52 ? 1.5 : 3, dy: h < 45 ? 2 : 3.5)
+    }
     var onSettingsRequest: (() -> Void)?
     private var rows: Int { kanaOnly && hidesBottomRow ? 3 : 4 }
     var mode = 2 { didSet { refresh() } }
@@ -442,6 +446,12 @@ final class DuplexBottomRowView: UIView {
             space.setTitle(title, for: .normal)
             space.accessibilityLabel = title
         }
+    }
+
+    // Only the two buttons belong to this overlay. The other cells are
+    // independent flick pads underneath it and must receive their own touches.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        [leftMark, space].contains { !$0.isHidden && $0.frame.contains(point) }
     }
 
     override func layoutSubviews() {

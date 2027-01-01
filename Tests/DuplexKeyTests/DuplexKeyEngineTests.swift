@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import XCTest
+import UIKit
 
 final class DuplexKeyEngineTests: XCTestCase {
     func testFlickDirectionsForKaRow() {
@@ -250,6 +251,42 @@ final class DuplexKeyEngineTests: XCTestCase {
         }
         for other in ["（", "）", "かっこ", "（注）", "「はい」", "", "【]", "<>"] {
             XCTAssertEqual(KeyboardEditing.cursorOffsetAfterConversion(other), 0, other)
+        }
+    }
+}
+
+final class KeyboardStartupTests: XCTestCase {
+    @MainActor
+    func testKeyboardLoadsAndReceivesTouchesAcrossLayouts() async throws {
+        let saved = UserDefaults.standard.object(forKey: "layout")
+        defer { UserDefaults.standard.set(saved, forKey: "layout") }
+        let controller = KeyboardViewController()
+        controller.loadViewIfNeeded()
+        let root = try XCTUnwrap(controller.view)
+        for width: CGFloat in [402, 320, 768] {
+            root.frame = CGRect(x: 0, y: 0, width: width, height: 278)
+            for mode in [1, 0, 3, 2, 4, 1] {
+                controller.selectLayout(mode)
+                controller.viewDidLayoutSubviews()
+                root.layoutIfNeeded()
+                let pads = root.subviews.compactMap { $0 as? DuplexPadView }.filter { !$0.isHidden }
+                let split = mode == 1 || mode == 4
+                XCTAssertEqual(pads.count, split ? 5 : 1)
+                for pad in pads {
+                    pad.layoutIfNeeded()
+                    XCTAssertGreaterThan(pad.bounds.width, 0)
+                    let middle = CGPoint(x: pad.frame.midX, y: pad.frame.midY)
+                    XCTAssertTrue(root.hitTest(middle, with: nil) === pad, "blocked pad in mode \(mode)")
+                }
+                let gear = try XCTUnwrap(root.subviews.first { $0.accessibilityLabel == "設定" })
+                let point = CGPoint(x: gear.frame.midX, y: gear.frame.midY)
+                XCTAssertTrue(root.hitTest(point, with: nil) === gear)
+                let bar = try XCTUnwrap(root.subviews.first { $0 is UIScrollView })
+                XCTAssertFalse(bar.frame.intersects(gear.frame))
+                let frames = root.subviews.map { $0.frame }
+                controller.viewDidLayoutSubviews()
+                XCTAssertEqual(root.subviews.map { $0.frame }, frames)
+            }
         }
     }
 }
