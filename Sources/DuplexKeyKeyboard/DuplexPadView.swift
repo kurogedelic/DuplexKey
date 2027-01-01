@@ -12,6 +12,7 @@ protocol DuplexPadViewDelegate: AnyObject {
     func padView(_ padView: DuplexPadView, didBegin stroke: DuplexStroke)
     func padView(_ padView: DuplexPadView, didUpdate stroke: DuplexStroke)
     func padView(_ padView: DuplexPadView, didFinish stroke: DuplexStroke, cancel: Bool)
+    func padView(_ padView: DuplexPadView, space stroke: DuplexStroke, cursor event: SpaceCursorEvent) -> Bool
 }
 
 final class DuplexPadView: UIView {
@@ -47,6 +48,10 @@ final class DuplexPadView: UIView {
     private var bubbles: [Int: FlickBubble] = [:]
     private var keyLabels: [UILabel] = []
     private var activeTouches: [ObjectIdentifier: ActiveTouch] = [:]
+    private var spaceHold: Task<Void, Never>?
+    private var spaceHoldStroke: DuplexStroke?
+    private var spaceCursorStroke: DuplexStroke?
+    private var spaceLatestX: Double = 0
 
     private static let keyBackgroundColor = UIColor { traits in
         traits.userInterfaceStyle == .dark ? UIColor(white: 66 / 255.0, alpha: 1) : .white
@@ -174,9 +179,48 @@ final class DuplexPadView: UIView {
     func cancelAllTouches() {
         let allActive = Array(activeTouches.values)
         activeTouches.removeAll()
+        stopSpaceHold()
         for item in allActive {
             restoreKeyAppearance(at: item.keyIndex)
-            delegate?.padView(self, didFinish: item.stroke, cancel: true)
+            if spaceCursorStroke === item.stroke {
+                spaceCursorStroke = nil
+                _ = delegate?.padView(self, space: item.stroke, cursor: .end)
+            } else {
+                delegate?.padView(self, didFinish: item.stroke, cancel: true)
+            }
+        }
+    }
+
+    func setCursorDimming(_ dimmed: Bool, spaceActive: Bool = false) {
+        for (i, label) in keyLabels.enumerated() {
+            let isSpace = spaceActive && !kanaOnly && soloKey == nil && i == 13
+            label.alpha = dimmed && !isSpace ? 0.45 : 1
+            if dimmed && isSpace {
+                label.backgroundColor = .systemBlue
+            }
+        }
+    }
+
+    private func stopSpaceHold() {
+        spaceHold?.cancel()
+        spaceHold = nil
+        spaceHoldStroke = nil
+    }
+
+    private func startSpaceHold(for active: ActiveTouch, touch: UITouch) {
+        stopSpaceHold()
+        let stroke = active.stroke
+        spaceHoldStroke = stroke
+        spaceLatestX = Double(touch.location(in: nil).x)
+        spaceHold = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(SpaceCursorTracker.holdDelay * 1_000_000_000))
+            guard !Task.isCancelled, let self, self.spaceHoldStroke === stroke,
+                  self.activeTouches.values.contains(where: { $0.stroke === stroke }) else { return }
+            self.spaceHold = nil
+            self.spaceHoldStroke = nil
+            if self.delegate?.padView(self, space: stroke, cursor: .begin(self.spaceLatestX)) == true {
+                self.spaceCursorStroke = stroke
+            }
         }
     }
 
@@ -198,6 +242,9 @@ final class DuplexPadView: UIView {
             applyActiveAppearance(at: keyIndex, displayText: keyIndex < 12 ? token : title(keyIndex))
             delegate?.padView(self, didBegin: stroke)
             scheduleGuide(for: active, id: ObjectIdentifier(touch))
+            if keyIndex == 13 && !kanaOnly && soloKey == nil && spaceCursorStroke == nil {
+                startSpaceHold(for: active, touch: touch)
+            }
         }
     }
 
@@ -222,6 +269,18 @@ final class DuplexPadView: UIView {
         for touch in touches {
             let id = ObjectIdentifier(touch)
             guard let active = activeTouches[id] else { continue }
+            if spaceCursorStroke === active.stroke {
+                _ = delegate?.padView(self, space: active.stroke, cursor: .move(Double(touch.location(in: nil).x)))
+                continue
+            }
+            if spaceHoldStroke === active.stroke {
+                let point = touch.location(in: self)
+                spaceLatestX = Double(touch.location(in: nil).x)
+                if !SpaceCursorTracker.allowsHold(dx: Double(point.x - active.startPoint.x),
+                                                  dy: Double(point.y - active.startPoint.y)) {
+                    stopSpaceHold()
+                }
+            }
             updateStroke(for: active, at: touch.location(in: self))
             delegate?.padView(self, didUpdate: active.stroke)
         }
@@ -239,6 +298,16 @@ final class DuplexPadView: UIView {
         for touch in touches {
             let id = ObjectIdentifier(touch)
             guard let active = activeTouches.removeValue(forKey: id) else { continue }
+            if spaceHoldStroke === active.stroke { stopSpaceHold() }
+            if spaceCursorStroke === active.stroke {
+                spaceCursorStroke = nil
+                if !cancel {
+                    _ = delegate?.padView(self, space: active.stroke, cursor: .move(Double(touch.location(in: nil).x)))
+                }
+                restoreKeyAppearance(at: active.keyIndex)
+                _ = delegate?.padView(self, space: active.stroke, cursor: .end)
+                continue
+            }
             if !cancel {
                 updateStroke(for: active, at: touch.location(in: self))
             }
@@ -450,6 +519,11 @@ final class DuplexBottomRowView: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    func setSpaceCursor(_ enabled: Bool) {
+        space.backgroundColor = enabled ? .systemBlue : Self.keyColor
+        space.setTitleColor(enabled ? .white : .label, for: .normal)
+    }
 
     func setComposing(_ composing: Bool) {
         let title = composing ? "変換" : "空白"

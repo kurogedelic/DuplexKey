@@ -183,6 +183,24 @@ public final class DuplexStream {
         return committed
     }
 
+    /// Drops a pending stroke that turned into a cursor gesture.
+    @discardableResult
+    public func discard(_ stroke: DuplexStroke) -> [String] {
+        guard let index = pending.firstIndex(where: { $0 === stroke }) else { return [] }
+        pending.remove(at: index)
+        stroke.isDone = true
+        stroke.token = ""
+        var committed: [String] = []
+        while let first = pending.first, first.isDone {
+            pending.removeFirst()
+            value = DuplexKeyEngine.apply(value, token: first.token)
+            if !first.token.isEmpty {
+                committed.append(first.token)
+            }
+        }
+        return committed
+    }
+
     public func preview() -> String {
         pending.reduce(value) { DuplexKeyEngine.apply($0, token: $1.token) }
     }
@@ -406,5 +424,43 @@ enum KeyboardEditing {
     /// so the cursor lands between a bracket pair.
     static func cursorOffsetAfterConversion(_ text: String) -> Int {
         pairedBrackets.contains(text) ? -1 : 0
+    }
+}
+
+enum SpaceCursorEvent {
+    case begin(Double)
+    case move(Double)
+    case end
+}
+
+/// Converts horizontal dragging on a held space key into cursor steps.
+struct SpaceCursorTracker {
+    static let holdDelay: Double = 0.4
+    static let pointsPerCharacter: Double = 10
+    static let movementTolerance: Double = 10
+
+    private var anchorX: Double
+
+    init(startX: Double) {
+        anchorX = startX
+    }
+
+    static func allowsHold(dx: Double, dy: Double) -> Bool {
+        let distance = hypot(dx, dy)
+        return distance.isFinite && distance < movementTolerance
+    }
+
+    /// Returns the signed number of characters to move. Only horizontal
+    /// movement counts; the remainder of a partial step carries over.
+    mutating func move(toX x: Double) -> Int {
+        guard x.isFinite, anchorX.isFinite else { return 0 }
+        let distance = x - anchorX
+        guard distance.isFinite else { return 0 }
+        let raw = (distance / Self.pointsPerCharacter).rounded(.towardZero)
+        let steps = Int(max(-10_000, min(10_000, raw)))
+        if steps != 0 {
+            anchorX += Double(steps) * Self.pointsPerCharacter
+        }
+        return steps
     }
 }

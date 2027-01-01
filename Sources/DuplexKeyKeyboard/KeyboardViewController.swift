@@ -21,6 +21,17 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     private let forward = UIButton(type: .system)
     private var repeatTask: Task<Void, Never>?
     private var repeatingControl = false
+    private var spaceCursor: SpaceCursorTracker?
+    private var spaceCursorPad: DuplexPadView?
+    private var suppressSharedSpaceTap = false
+    private lazy var sharedSpaceHold: UILongPressGestureRecognizer = {
+        let gesture = UILongPressGestureRecognizer(target: self, action: #selector(holdSharedSpace(_:)))
+        gesture.minimumPressDuration = SpaceCursorTracker.holdDelay
+        gesture.allowableMovement = CGFloat(SpaceCursorTracker.movementTolerance)
+        gesture.numberOfTouchesRequired = 1
+        gesture.cancelsTouchesInView = true
+        return gesture
+    }()
     private var unpaired: [(stroke: DuplexStroke, left: Bool)] = []
     private var pairs: [ObjectIdentifier: ThumbChord] = [:]
     private var recent = RecentChoices()
@@ -155,10 +166,20 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         for (button, token) in [(bottomRow.leftMark, "゛"), (bottomRow.space, " ")] {
             button.addAction(UIAction { [weak self] _ in
                 guard let self else { return }
+                if button === self.bottomRow.space {
+                    if self.suppressSharedSpaceTap {
+                        self.suppressSharedSpaceTap = false
+                        return
+                    }
+                }
                 self.tick()
                 self.enqueueControl(token)
             }, for: .touchUpInside)
         }
+        bottomRow.space.addAction(UIAction { [weak self] _ in
+            self?.suppressSharedSpaceTap = false
+        }, for: .touchDown)
+        bottomRow.space.addGestureRecognizer(sharedSpaceHold)
         deleteKey.setImage(UIImage(systemName: "delete.left"), for: .normal)
         backward.setImage(UIImage(systemName: "chevron.left"), for: .normal)
         forward.setImage(UIImage(systemName: "chevron.right"), for: .normal)
@@ -203,6 +224,119 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     @objc private func sideUp() {
         repeatTask?.cancel()
         repeatTask = nil
+    }
+
+    @objc private func holdSharedSpace(_ gesture: UILongPressGestureRecognizer) {
+        let x = Double(gesture.location(in: nil).x)
+        switch gesture.state {
+        case .began:
+            suppressSharedSpaceTap = true
+            if spaceCursor == nil {
+                beginSpaceCursor(x: x, pad: nil)
+            }
+        case .changed:
+            if spaceCursorPad == nil { moveSpaceCursor(toX: x) }
+        case .ended:
+            if spaceCursorPad == nil {
+                moveSpaceCursor(toX: x)
+                endSpaceCursor()
+            }
+            releaseSharedSpaceSuppression()
+        case .cancelled, .failed:
+            if spaceCursorPad == nil { endSpaceCursor() }
+            releaseSharedSpaceSuppression()
+        default:
+            break
+        }
+    }
+
+    private func releaseSharedSpaceSuppression() {
+        // Let any button action from this release see the flag, then clear it
+        // so a later VoiceOver activation still performs a normal tap.
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let state = self.sharedSpaceHold.state
+            if state != .began && state != .changed {
+                self.suppressSharedSpaceTap = false
+            }
+        }
+    }
+
+    func padView(_ padView: DuplexPadView, space stroke: DuplexStroke, cursor event: SpaceCursorEvent) -> Bool {
+        switch event {
+        case .begin(let x):
+            guard spaceCursor == nil else { return false }
+            unpaired.removeAll { $0.stroke === stroke }
+            let tokens = stream.discard(stroke)
+            if stream.pending.isEmpty { stream.reset() }
+            for token in tokens { handle(token) }
+            beginSpaceCursor(x: x, pad: padView)
+            return true
+        case .move(let x):
+            if spaceCursorPad === padView { moveSpaceCursor(toX: x) }
+            return true
+        case .end:
+            if spaceCursorPad === padView { endSpaceCursor() }
+            return true
+        }
+    }
+
+    private func beginSpaceCursor(x: Double, pad: DuplexPadView?) {
+        commit()
+        lastConversion = nil
+        followUps = []
+        showCandidates()
+        spaceCursor = SpaceCursorTracker(startX: x)
+        spaceCursorPad = pad
+        if vibration && hasFullAccess {
+            feedback.impactOccurred(intensity: 0.65)
+        }
+        setCursorDimming(true)
+    }
+
+    private func moveSpaceCursor(toX x: Double) {
+        guard var tracker = spaceCursor else { return }
+        let steps = tracker.move(toX: x)
+        spaceCursor = tracker
+        guard steps != 0 else { return }
+        if !reading.isEmpty { commit() }
+        lastConversion = nil
+        if !followUps.isEmpty {
+            followUps = []
+            showCandidates()
+        }
+        textDocumentProxy.adjustTextPosition(byCharacterOffset: steps)
+    }
+
+    private func endSpaceCursor() {
+        guard spaceCursor != nil else { return }
+        spaceCursor = nil
+        spaceCursorPad = nil
+        bottomRow.setSpaceCursor(false)
+        setCursorDimming(false)
+    }
+
+    private func setCursorDimming(_ dimmed: Bool) {
+        for pad in [left, right, bottomRow.leftWa, bottomRow.rightWa, bottomRow.rightMark] {
+            pad.setCursorDimming(dimmed, spaceActive: pad === spaceCursorPad)
+        }
+        let shared = dimmed && spaceCursorPad == nil
+        bottomRow.setSpaceCursor(shared)
+        bottomRow.leftMark.alpha = dimmed ? 0.45 : 1
+        for key in [deleteKey, returnKey, backward, forward, settingsButton, globe] {
+            key.alpha = dimmed ? 0.45 : 1
+        }
+    }
+
+    private func cancelSharedSpaceCursor() {
+        guard isViewLoaded else { return }
+        bottomRow.space.cancelTracking(with: nil)
+        if sharedSpaceHold.state != .possible && sharedSpaceHold.state != .failed {
+            sharedSpaceHold.isEnabled = false
+            sharedSpaceHold.isEnabled = true
+        }
+        endSpaceCursor()
+        suppressSharedSpaceTap = false
     }
 
     private func enqueueControl(_ token: String) {
@@ -335,6 +469,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     }
 
     func selectLayout(_ index: Int) {
+        cancelSharedSpaceCursor()
         left.cancelAllTouches()
         right.cancelAllTouches()
         bottomRow.leftWa.cancelAllTouches()
@@ -432,6 +567,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
     }
 
     override func viewWillDisappear(_ animated: Bool) {
+        cancelSharedSpaceCursor()
         left.cancelAllTouches()
         right.cancelAllTouches()
         bottomRow.leftWa.cancelAllTouches()

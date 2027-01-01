@@ -245,6 +245,52 @@ final class DuplexKeyEngineTests: XCTestCase {
         XCTAssertFalse(KeyboardEditing.cursorRightInsertsSpace(composing: true, contextAfterInput: ""))
     }
 
+    func testSpaceCursorMovesHorizontallyInSteps() {
+        var tracker = SpaceCursorTracker(startX: 100)
+        XCTAssertEqual(tracker.move(toX: 100), 0)
+        XCTAssertEqual(tracker.move(toX: 109), 0)
+        XCTAssertEqual(tracker.move(toX: 110), 1)
+        XCTAssertEqual(tracker.move(toX: 135), 2)
+        // The remaining 5 pt carries over to the next movement.
+        XCTAssertEqual(tracker.move(toX: 140), 1)
+        XCTAssertEqual(tracker.move(toX: 131), 0)
+        XCTAssertEqual(tracker.move(toX: 130), -1)
+        XCTAssertEqual(tracker.move(toX: 100), -3)
+        XCTAssertEqual(tracker.move(toX: .nan), 0)
+        XCTAssertEqual(tracker.move(toX: .infinity), 0)
+        XCTAssertEqual(tracker.move(toX: 100), 0)
+    }
+
+    func testSpaceCursorHoldRequiresLittleInitialMovement() {
+        XCTAssertTrue(SpaceCursorTracker.allowsHold(dx: 0, dy: 0))
+        XCTAssertTrue(SpaceCursorTracker.allowsHold(dx: 3, dy: -4))
+        XCTAssertFalse(SpaceCursorTracker.allowsHold(dx: 10, dy: 0))
+        XCTAssertFalse(SpaceCursorTracker.allowsHold(dx: 0, dy: -12))
+        XCTAssertFalse(SpaceCursorTracker.allowsHold(dx: .nan, dy: 0))
+    }
+
+    func testDiscardingSpaceKeepsOtherStrokesInOrder() {
+        let stream = DuplexStream()
+        let first = DuplexStroke(token: "か")
+        let space = DuplexStroke(token: " ")
+        let later = DuplexStroke(token: "さ")
+        stream.begin(space)
+        stream.begin(later)
+        XCTAssertEqual(stream.finish(later), [])
+        XCTAssertEqual(stream.discard(space), ["さ"])
+        XCTAssertEqual(stream.value, "さ")
+        XCTAssertTrue(stream.pending.isEmpty)
+
+        let secondSpace = DuplexStroke(token: " ")
+        stream.begin(first)
+        stream.begin(secondSpace)
+        XCTAssertEqual(stream.discard(secondSpace), [])
+        XCTAssertEqual(stream.pending.count, 1)
+        XCTAssertEqual(stream.discard(secondSpace), [])
+        XCTAssertEqual(stream.finish(first), ["か"])
+        XCTAssertEqual(stream.value, "さか")
+    }
+
     func testPairedBracketConversionMovesCursorInside() {
         for pair in ["（）", "「」", "『』", "()", "[]", "【】"] {
             XCTAssertEqual(KeyboardEditing.cursorOffsetAfterConversion(pair), -1, pair)
