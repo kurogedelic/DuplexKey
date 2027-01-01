@@ -202,4 +202,36 @@ final class DuplexKeyEngineTests: XCTestCase {
         XCTAssertEqual(ReadingHints.normalize("あるデュいーの"), "あるでゅいーの")
         XCTAssertEqual(ReadingHints.normalize("アルデュイーノ"), "あるでゅいーの")
     }
+
+    func testGuideAgreesWithFlick() {
+        XCTAssertEqual(ThumbInput.choices(index: 1, mode: 2, uppercase: false), ["か","き","く","け","こ"])
+        XCTAssertEqual(ThumbInput.choices(index: 10, mode: 2, uppercase: false), ["わ","を","ん","ー","〜"])
+        XCTAssertNil(ThumbInput.combine(row: 7, vowel: 1))
+        XCTAssertEqual(ThumbInput.combine(row: 10, vowel: 4), "を")
+    }
+
+    func testChordEitherHandAndCancellation() throws {
+        for firstIsLeft in [true, false] {
+            for cancel in [true, false] {
+                let first = DuplexStroke(token: firstIsLeft ? "か" : "い")
+                let second = DuplexStroke(token: firstIsLeft ? "い" : "か")
+                let pair = try XCTUnwrap(ThumbChord(first: first, second: second, left: "か", right: "い"))
+                XCTAssertFalse(pair.finish(second, cancel: cancel))
+                XCTAssertTrue(pair.finish(first, cancel: false))
+                XCTAssertEqual(first.token, cancel ? "" : "き")
+                XCTAssertEqual(second.token, "")
+            }
+        }
+    }
+
+    func testControlsRespectPendingFlick() {
+        let stream = DuplexStream()
+        let kana = DuplexStroke(token: "き")
+        let delete = DuplexStroke(token: "⌫")
+        stream.begin(kana)
+        stream.begin(delete)
+        XCTAssertTrue(stream.finish(delete).isEmpty)
+        XCTAssertEqual(stream.finish(kana), ["き", "⌫"])
+        XCTAssertEqual(stream.value, "")
+    }
 }
