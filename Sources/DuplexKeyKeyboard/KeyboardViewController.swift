@@ -381,7 +381,7 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         let globeWidth: CGFloat = globe.isHidden ? 0 : 44
         globe.frame = CGRect(x: frame.minX + 4, y: frame.minY + top, width: globeWidth, height: h - top)
         let barLeft = frame.minX + 5 + globeWidth
-        let barRight = frame.maxX - (split ? 50 : 5)
+        let barRight = frame.maxX - 5
         bar.frame = CGRect(x: barLeft, y: frame.minY + top,
                            width: max(0, barRight - barLeft), height: h - top)
         for pad in [left, right] {
@@ -394,35 +394,35 @@ final class KeyboardViewController: UIInputViewController, DuplexPadViewDelegate
         bottomRow.rightMark.isHidden = !split
         right.vowelPad = layout == 4
         let inset = w * 14 / 1206
-        var area = CGRect(x: frame.minX + inset, y: frame.minY + h, width: w - 2 * inset,
+        let area = CGRect(x: frame.minX + inset, y: frame.minY + h, width: w - 2 * inset,
                           height: max(0, frame.height - h - 3.5))
         left.isHidden = layout == 0 || layout == 2
         right.isHidden = layout == 3
         for key in [deleteKey, returnKey, backward, forward] { key.isHidden = !split }
         if split {
-            let rail = min(62, max(42, area.width * 0.115))
-            let half = area.height / 2
-            for (key, x, y) in [(backward, area.minX, area.minY), (deleteKey, area.maxX - rail, area.minY),
-                                 (forward, area.minX, area.minY + half), (returnKey, area.maxX - rail, area.minY + half)] {
-                key.frame = CGRect(x: x, y: y, width: rail, height: half).insetBy(dx: 1.5, dy: 3.5)
+            // One eight-column grid. The two three-column pads meet at the
+            // same seam as the middle of the double-width space key.
+            let unit = area.width / 8
+            let row = area.height / 4
+            let inset = SplitKeySpacing.inset(width: unit, height: row)
+            func cell(_ column: Int, _ start: CGFloat, _ span: CGFloat) -> CGRect {
+                CGRect(x: area.minX + CGFloat(column) * unit, y: area.minY + start * row,
+                       width: unit, height: span * row).insetBy(dx: inset, dy: inset)
             }
-            area = area.insetBy(dx: rail, dy: 0)
-        }
-        let width = split ? min(400, (area.width - 6) / 2) : min(340, area.width * 0.84)
-        if split {
-            let rowHeight = area.height / 4
-            let padsHeight = area.height - rowHeight
-            left.frame = CGRect(x: area.minX, y: area.minY, width: width, height: padsHeight)
-            right.frame = CGRect(x: area.maxX - width, y: area.minY, width: width, height: padsHeight)
-            let rowY = area.minY + padsHeight
-            bottomRow.frame = CGRect(x: area.minX, y: rowY, width: area.width, height: rowHeight)
-            let unit = area.width / 6
-            for (pad, column) in [(bottomRow.leftWa, 1), (bottomRow.rightWa, 4), (bottomRow.rightMark, 5)] {
-                pad.frame = CGRect(x: area.minX + CGFloat(column) * unit, y: rowY, width: unit, height: rowHeight)
-            }
-            settingsButton.frame = CGRect(x: frame.maxX - 46, y: bar.frame.minY, width: 42, height: bar.frame.height)
+            backward.frame = cell(0, 0, 1.5)
+            forward.frame = cell(0, 1.5, 1.5)
+            settingsButton.frame = cell(0, 3, 1)
             settingsButton.backgroundColor = Self.gearFill
+            deleteKey.frame = cell(7, 0, 2)
+            returnKey.frame = cell(7, 2, 2)
+            left.frame = CGRect(x: area.minX + unit, y: area.minY, width: 3 * unit, height: 3 * row)
+            right.frame = CGRect(x: area.midX, y: area.minY, width: 3 * unit, height: 3 * row)
+            bottomRow.frame = CGRect(x: left.frame.minX, y: left.frame.maxY, width: 6 * unit, height: row)
+            for (pad, column) in [(bottomRow.leftWa, 2), (bottomRow.rightWa, 5), (bottomRow.rightMark, 6)] {
+                pad.frame = CGRect(x: area.minX + CGFloat(column) * unit, y: left.frame.maxY, width: unit, height: row)
+            }
         } else {
+            let width = min(340, area.width * 0.84)
             left.frame = CGRect(origin: area.origin, size: CGSize(width: width, height: area.height))
             right.frame = layout == 0 ? area : CGRect(x: area.maxX - width, y: area.minY, width: width, height: area.height)
             let visiblePad = layout == 3 ? left : right
